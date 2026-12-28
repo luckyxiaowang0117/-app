@@ -546,11 +546,11 @@ private struct SmallPoolWidgetView: View {
 
             VStack(alignment: .leading, spacing: 2) {
                 HStack(alignment: .firstTextBaseline, spacing: 3) {
-                    Text(WFormat.gbInt(pool.usedGB))
-                        .font(.system(size: 28, weight: .bold))
+                    Text(WFormat.gbDecimal(pool.usedGB))
+                        .font(.system(size: 26, weight: .bold))
                         .monospacedDigit()
                         .foregroundStyle(WTheme.textPrimary(scheme))
-                        .minimumScaleFactor(0.7)
+                        .minimumScaleFactor(0.68)
                         .lineLimit(1)
                     Text("GB")
                         .font(.system(size: 12, weight: .semibold))
@@ -568,13 +568,15 @@ private struct SmallPoolWidgetView: View {
                 WidgetProgressBar(percentage: pct, height: 6, scheme: scheme)
 
                 HStack {
-                    Text("剩 \(WFormat.gbInt(pool.remainingGB))G")
-                        .font(.system(size: 10.5))
+                    Text("剩 \(WFormat.gbDecimal(pool.remainingGB))G")
+                        .font(.system(size: 10))
                         .monospacedDigit()
                         .foregroundStyle(WTheme.textMuted(scheme))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
                     Spacer(minLength: 4)
                     Text("\(pool.daysLeft)天后重置")
-                        .font(.system(size: 10.5, weight: .semibold))
+                        .font(.system(size: 10, weight: .semibold))
                         .monospacedDigit()
                         .foregroundStyle(WTheme.textSecondary(scheme))
                 }
@@ -629,11 +631,11 @@ private struct MediumSplitWidgetView: View {
 
                 VStack(alignment: .leading, spacing: 1) {
                     HStack(alignment: .firstTextBaseline, spacing: 3) {
-                        Text(WFormat.gbInt(mainPool.usedGB))
-                            .font(.system(size: 25, weight: .bold))
+                        Text(WFormat.gbDecimal(mainPool.usedGB))
+                            .font(.system(size: 23, weight: .bold))
                             .monospacedDigit()
                             .foregroundStyle(WTheme.textPrimary(scheme))
-                            .minimumScaleFactor(0.72)
+                            .minimumScaleFactor(0.68)
                             .lineLimit(1)
                         Text("GB")
                             .font(.system(size: 11, weight: .semibold))
@@ -650,13 +652,15 @@ private struct MediumSplitWidgetView: View {
                 VStack(spacing: 5.5) {
                     WidgetProgressBar(percentage: pct, height: 5.5, scheme: scheme)
                     HStack {
-                        Text("剩 \(WFormat.gbInt(mainPool.remainingGB))G")
-                            .font(.system(size: 9.5))
+                        Text("剩 \(WFormat.gbDecimal(mainPool.remainingGB))G")
+                            .font(.system(size: 9.2))
                             .monospacedDigit()
                             .foregroundStyle(WTheme.textMuted(scheme))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
                         Spacer(minLength: 2)
                         Text("\(mainPool.daysLeft)天重置")
-                            .font(.system(size: 9.5, weight: .semibold))
+                            .font(.system(size: 9.2, weight: .semibold))
                             .monospacedDigit()
                             .foregroundStyle(WTheme.textSecondary(scheme))
                     }

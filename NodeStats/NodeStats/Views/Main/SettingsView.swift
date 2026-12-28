@@ -99,6 +99,18 @@ struct SettingsView: View {
                             .foregroundStyle(AppTheme.textSecondary)
                             .monospacedDigit()
                     }
+                    HStack {
+                        Text("小组件共享组")
+                        Spacer()
+                        let available = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: WidgetConstants.appGroupID) != nil
+                        Text(available ? "已连接" : "未连接")
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(available ? AppTheme.online : AppTheme.danger)
+                    }
+                    Text(WidgetConstants.appGroupID)
+                        .font(.caption2)
+                        .foregroundStyle(AppTheme.textMuted)
+                        .textSelection(.enabled)
                 }
 
                 // 退出登录

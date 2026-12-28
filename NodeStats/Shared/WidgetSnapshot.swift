@@ -1,7 +1,7 @@
 import Foundation
 
 enum WidgetConstants {
-    static let appGroupID = "group.top.xiaowangyzq.nodestats"
+    static let defaultAppGroupID = "group.top.xiaowangyzq.nodestats"
     static let baseURLString = "https://stats.xiaowangyzq.top:8443"
     static let snapshotKey = "node_stats_widget_snapshot_v1"
     static let widgetKind = "NodeStatsTrafficWidget"
@@ -12,6 +12,60 @@ enum WidgetConstants {
     static let autoRefreshIntervalMinutes = 30
     /// 网络临时失败时的重试间隔：15 分钟
     static let retryIntervalMinutes = 15
+
+    /// 动态解析当前签名实际生效的 App Group ID（兼容万能签 / 轻松签 / Xcode 自签 / 模拟器）。
+    /// 优先级：默认组可用 → 从 embedded.mobileprovision 读取证书允许的第一条可用 App Group。
+    static let appGroupID: String = {
+        let fm = FileManager.default
+        if fm.containerURL(forSecurityApplicationGroupIdentifier: defaultAppGroupID) != nil {
+            return defaultAppGroupID
+        }
+        if let provisioned = readProvisionedAppGroups() {
+            for groupID in provisioned {
+                if fm.containerURL(forSecurityApplicationGroupIdentifier: groupID) != nil {
+                    return groupID
+                }
+            }
+            if let first = provisioned.first {
+                return first
+            }
+        }
+        return defaultAppGroupID
+    }()
+
+    private static func readProvisionedAppGroups() -> [String]? {
+        // 先检查自身 Bundle（主 App / Widget 扩展），再尝试从主 App Bundle 回退读取
+        var urls: [URL] = []
+        if let own = Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision") {
+            urls.append(own)
+        }
+        let parentApp = Bundle.main.bundleURL
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("embedded.mobileprovision")
+        if FileManager.default.fileExists(atPath: parentApp.path) {
+            urls.append(parentApp)
+        }
+
+        for url in urls {
+            guard let data = try? Data(contentsOf: url),
+                  let content = String(data: data, encoding: .isoLatin1),
+                  let startRange = content.range(of: "<?xml"),
+                  let endRange = content.range(of: "</plist>") else {
+                continue
+            }
+            let xmlString = String(content[startRange.lowerBound..<endRange.upperBound])
+            guard let xmlData = xmlString.data(using: .utf8),
+                  let plist = try? PropertyListSerialization.propertyList(from: xmlData, format: nil) as? [String: Any],
+                  let entitlements = plist["Entitlements"] as? [String: Any],
+                  let groups = entitlements["com.apple.security.application-groups"] as? [String],
+                  !groups.isEmpty else {
+                continue
+            }
+            return groups
+        }
+        return nil
+    }
 }
 
 struct WidgetPoolSnapshot: Codable, Identifiable, Equatable {

@@ -227,6 +227,39 @@ enum WidgetDataStore {
     }
 }
 
+struct WidgetPreferences: Codable, Equatable {
+    /// 小号显示的流量池：main / night / vultr
+    var smallPoolServer: String
+    /// 中号统计的用户名；nil 表示默认跟随当前登录用户
+    var mediumUsername: String?
+
+    static let `default` = WidgetPreferences(smallPoolServer: "main", mediumUsername: nil)
+}
+
+enum WidgetPreferencesStore {
+    private static let key = "node_stats_widget_preferences_v1"
+
+    private static var defaults: UserDefaults? {
+        UserDefaults(suiteName: WidgetConstants.appGroupID)
+    }
+
+    static func save(_ prefs: WidgetPreferences) {
+        guard let defaults else { return }
+        if let data = try? JSONEncoder().encode(prefs) {
+            defaults.set(data, forKey: key)
+        }
+    }
+
+    static func load() -> WidgetPreferences {
+        guard let defaults,
+              let data = defaults.data(forKey: key),
+              let prefs = try? JSONDecoder().decode(WidgetPreferences.self, from: data) else {
+            return .default
+        }
+        return prefs
+    }
+}
+
 /// 在 App Group 私有容器内安全共享 session Cookie 值（不依赖固定 TeamID 前缀，兼容模拟器与自签）。
 /// 使用 iOS 文件保护属性 `.completeUntilFirstUserAuthentication`，锁屏解锁后后台小组件仍可读取。
 enum SharedSessionStore {

@@ -9,82 +9,7 @@ struct TrafficWidgetEntry: TimelineEntry {
     let isPlaceholder: Bool
 }
 
-struct TrafficWidgetProvider: AppIntentTimelineProvider {
-    func placeholder(in context: Context) -> TrafficWidgetEntry {
-        TrafficWidgetEntry(
-            date: Date(),
-            snapshot: .preview,
-            selectedServer: "main",
-            selectedUsername: "xiaowang",
-            isPlaceholder: true
-        )
-    }
-
-    func snapshot(for configuration: SelectPoolIntent, in context: Context) async -> TrafficWidgetEntry {
-        let data = WidgetDataStore.load() ?? .preview
-        return TrafficWidgetEntry(
-            date: Date(),
-            snapshot: data,
-            selectedServer: configuration.pool.rawValue,
-            selectedUsername: configuration.user?.id,
-            isPlaceholder: context.isPreview && WidgetDataStore.load() == nil
-        )
-    }
-
-    func timeline(for configuration: SelectPoolIntent, in context: Context) async -> Timeline<TrafficWidgetEntry> {
-        let cached = WidgetDataStore.load()
-
-        // 若本地已有 20 分钟内的快照，直接秒回，绝不阻塞在网络请求上
-        if let cached, abs(Date().timeIntervalSince(cached.updatedAt)) < 1200 {
-            let entry = TrafficWidgetEntry(
-                date: Date(),
-                snapshot: cached,
-                selectedServer: configuration.pool.rawValue,
-                selectedUsername: configuration.user?.id,
-                isPlaceholder: false
-            )
-            let nextRefresh = Calendar.current.date(
-                byAdding: .minute,
-                value: WidgetConstants.autoRefreshIntervalMinutes,
-                to: Date()
-            ) ?? Date().addingTimeInterval(TimeInterval(WidgetConstants.autoRefreshIntervalMinutes * 60))
-            return Timeline(entries: [entry], policy: .after(nextRefresh))
-        }
-
-        let result = await WidgetStatsFetcher.fetchLatest()
-        let nextMinutes: Int
-        let snapshot: WidgetSnapshot?
-
-        switch result {
-        case .success(let fresh):
-            WidgetDataStore.save(fresh)
-            snapshot = fresh
-            nextMinutes = WidgetConstants.autoRefreshIntervalMinutes
-        case .unauthorized:
-            SharedSessionStore.clear()
-            WidgetDataStore.clear()
-            snapshot = nil
-            nextMinutes = WidgetConstants.autoRefreshIntervalMinutes
-        case .noSession:
-            snapshot = cached
-            nextMinutes = WidgetConstants.autoRefreshIntervalMinutes
-        case .failure:
-            snapshot = cached
-            nextMinutes = WidgetConstants.retryIntervalMinutes
-        }
-
-        let entry = TrafficWidgetEntry(
-            date: Date(),
-            snapshot: snapshot,
-            selectedServer: configuration.pool.rawValue,
-            selectedUsername: configuration.user?.id,
-            isPlaceholder: false
-        )
-        let nextRefresh = Calendar.current.date(byAdding: .minute, value: nextMinutes, to: Date())
-            ?? Date().addingTimeInterval(TimeInterval(nextMinutes * 60))
-        return Timeline(entries: [entry], policy: .after(nextRefresh))
-    }
-}
+// 已统一改用 App 内「设置 → 桌面小组件」配置 + StaticConfiguration，移除 AppIntentTimelineProvider
 
 // MARK: - 小组件后台自动拉取
 
@@ -320,36 +245,41 @@ private enum WidgetStatsFetcher {
     }
 }
 
+// MARK: - StaticConfiguration 提供者（读取 App 内设置的数据源）
+
 struct NodeStatsQuickProvider: TimelineProvider {
     func placeholder(in context: Context) -> TrafficWidgetEntry {
-        TrafficWidgetEntry(
+        let prefs = WidgetPreferencesStore.load()
+        return TrafficWidgetEntry(
             date: Date(),
             snapshot: .preview,
-            selectedServer: "main",
-            selectedUsername: nil,
+            selectedServer: prefs.smallPoolServer,
+            selectedUsername: prefs.mediumUsername,
             isPlaceholder: true
         )
     }
 
     func getSnapshot(in context: Context, completion: @escaping (TrafficWidgetEntry) -> Void) {
+        let prefs = WidgetPreferencesStore.load()
         let data = WidgetDataStore.load() ?? .preview
         completion(TrafficWidgetEntry(
             date: Date(),
             snapshot: data,
-            selectedServer: "main",
-            selectedUsername: data.defaultUsername,
+            selectedServer: prefs.smallPoolServer,
+            selectedUsername: prefs.mediumUsername ?? data.defaultUsername,
             isPlaceholder: false
         ))
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<TrafficWidgetEntry>) -> Void) {
+        let prefs = WidgetPreferencesStore.load()
         let cached = WidgetDataStore.load()
         if let cached, abs(Date().timeIntervalSince(cached.updatedAt)) < 1200 {
             let entry = TrafficWidgetEntry(
                 date: Date(),
                 snapshot: cached,
-                selectedServer: "main",
-                selectedUsername: cached.defaultUsername,
+                selectedServer: prefs.smallPoolServer,
+                selectedUsername: prefs.mediumUsername ?? cached.defaultUsername,
                 isPlaceholder: false
             )
             let next = Date().addingTimeInterval(TimeInterval(WidgetConstants.autoRefreshIntervalMinutes * 60))
@@ -381,8 +311,8 @@ struct NodeStatsQuickProvider: TimelineProvider {
             let entry = TrafficWidgetEntry(
                 date: Date(),
                 snapshot: snapshot,
-                selectedServer: "main",
-                selectedUsername: snapshot?.defaultUsername,
+                selectedServer: prefs.smallPoolServer,
+                selectedUsername: prefs.mediumUsername ?? snapshot?.defaultUsername,
                 isPlaceholder: false
             )
             let next = Date().addingTimeInterval(TimeInterval(nextMinutes * 60))
@@ -391,7 +321,7 @@ struct NodeStatsQuickProvider: TimelineProvider {
     }
 }
 
-/// 不依赖 AppIntents 的稳定版小组件，兼容所有第三方签名工具与真机环境
+/// 唯一桌面小组件（StaticConfiguration，高兼容所有签名方式；数据源在 App「设置 → 桌面小组件」中配置）
 struct NodeStatsQuickWidget: Widget {
     let kind: String = "NodeStatsQuickWidget"
 
@@ -402,25 +332,8 @@ struct NodeStatsQuickWidget: Widget {
         ) { entry in
             TrafficWidgetEntryView(entry: entry)
         }
-        .configurationDisplayName("节点流量统计（直显版）")
-        .description("免配置直显：小号日本主力，中号日本主力 + 当前账号今日最活跃设备（高兼容）。")
-        .supportedFamilies([.systemSmall, .systemMedium])
-    }
-}
-
-struct NodeStatsTrafficWidget: Widget {
-    let kind: String = WidgetConstants.widgetKind
-
-    var body: some WidgetConfiguration {
-        AppIntentConfiguration(
-            kind: kind,
-            intent: SelectPoolIntent.self,
-            provider: TrafficWidgetProvider()
-        ) { entry in
-            TrafficWidgetEntryView(entry: entry)
-        }
-        .configurationDisplayName("节点流量统计（可编辑）")
-        .description("长按编辑：小号可选流量池，中号可选指定用户。")
+        .configurationDisplayName("节点流量统计")
+        .description("可在 App「设置 → 桌面小组件」中自由切换小号流量池与中号统计用户。")
         .supportedFamilies([.systemSmall, .systemMedium])
     }
 }

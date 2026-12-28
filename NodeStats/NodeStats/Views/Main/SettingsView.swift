@@ -1,4 +1,5 @@
 import SwiftUI
+import WidgetKit
 
 struct SettingsView: View {
     @EnvironmentObject private var appState: AppState
@@ -7,6 +8,10 @@ struct SettingsView: View {
     @State private var checkingHealth = false
     @State private var healthStatusText: String?
     @State private var healthIsOK: Bool?
+
+    @State private var smallPoolServer: String = WidgetPreferencesStore.load().smallPoolServer
+    @State private var mediumUsername: String = WidgetPreferencesStore.load().mediumUsername ?? ""
+    @State private var availableWidgetUsers: [WidgetUserSummary] = WidgetDataStore.load()?.users ?? []
 
     var body: some View {
         NavigationStack {
@@ -55,6 +60,32 @@ struct SettingsView: View {
                         }
                     }
                     .pickerStyle(.segmented)
+                }
+
+                // 桌面小组件配置
+                Section {
+                    Picker("小号显示流量池", selection: $smallPoolServer) {
+                        Text("日本主力 666").tag("main")
+                        Text("临时节点 666").tag("night")
+                        Text("店内 Vultr").tag("vultr")
+                    }
+                    .onChange(of: smallPoolServer) { _, _ in
+                        saveWidgetPreferences()
+                    }
+
+                    Picker("中号统计用户", selection: $mediumUsername) {
+                        Text("跟随当前账号").tag("")
+                        ForEach(availableWidgetUsers) { item in
+                            Text(item.displayName).tag(item.username)
+                        }
+                    }
+                    .onChange(of: mediumUsername) { _, _ in
+                        saveWidgetPreferences()
+                    }
+                } header: {
+                    Text("桌面小组件")
+                } footer: {
+                    Text("修改后将立即同步到桌面小组件；中号左侧固定显示日本主力，右侧显示所选用户的今日用量与最活跃 2 台设备。")
                 }
 
                 // 服务器信息
@@ -130,6 +161,12 @@ struct SettingsView: View {
             .scrollContentBackground(.hidden)
             .background(AppTheme.background.ignoresSafeArea())
             .navigationTitle("设置")
+            .onAppear {
+                let prefs = WidgetPreferencesStore.load()
+                smallPoolServer = prefs.smallPoolServer
+                mediumUsername = prefs.mediumUsername ?? ""
+                availableWidgetUsers = WidgetDataStore.load()?.users ?? []
+            }
             .confirmationDialog(
                 "退出登录",
                 isPresented: $showLogoutConfirm,
@@ -143,6 +180,16 @@ struct SettingsView: View {
                 Text("退出后将清除本机保存的登录会话 Cookie，下次使用需重新登录。")
             }
         }
+    }
+
+    private func saveWidgetPreferences() {
+        let prefs = WidgetPreferences(
+            smallPoolServer: smallPoolServer,
+            mediumUsername: mediumUsername.isEmpty ? nil : mediumUsername
+        )
+        WidgetPreferencesStore.save(prefs)
+        WidgetCenter.shared.reloadAllTimelines()
+        appState.showToast("小组件设置已更新", kind: .success)
     }
 
     private func checkHealth() {

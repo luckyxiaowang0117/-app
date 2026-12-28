@@ -39,7 +39,6 @@
 		CCA242342F1F3718B2B03A71 /* AppTheme.swift */ = {isa = PBXBuildFile; fileRef = 9A2F5FDCD582A6A812D2DD01 /* AppTheme.swift */; };
 		1388D91CE78C793C664AE252 /* NodeStatsWidget.swift */ = {isa = PBXBuildFile; fileRef = 526B6E3201091930CB96C941 /* NodeStatsWidget.swift */; };
 		7E923C33E5796D09A3A0D879 /* NodeStatsWidgetBundle.swift */ = {isa = PBXBuildFile; fileRef = 687C0441C08872D9B2BC0E05 /* NodeStatsWidgetBundle.swift */; };
-		7E68DBD2D006A5EF432A6D17 /* PoolSelectionIntent.swift */ = {isa = PBXBuildFile; fileRef = A2BDD1A7F026761C0D47DC2D /* PoolSelectionIntent.swift */; };
 		2B959860595BD9E7A52734AB /* WidgetSnapshot.swift */ = {isa = PBXBuildFile; fileRef = EADA59D9EBFEC75537E06910 /* WidgetSnapshot.swift */; };
 		B77EA6D27E170D718D97DE33 /* WidgetSnapshot.swift */ = {isa = PBXBuildFile; fileRef = EADA59D9EBFEC75537E06910 /* WidgetSnapshot.swift */; };
 		613088DC14B73BB77ADF89C0 /* NodeStatsWidgetExtension.appex */ = {isa = PBXBuildFile; fileRef = 58074F5B19D42FFB4E83781B /* NodeStatsWidgetExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
@@ -107,7 +106,6 @@
 		3BBF25A4D8D1311BDCE9BAE8 /* NodeStatsWidget.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = NodeStatsWidget.entitlements; sourceTree = "<group>"; };
 		526B6E3201091930CB96C941 /* NodeStatsWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NodeStatsWidget.swift; sourceTree = "<group>"; };
 		687C0441C08872D9B2BC0E05 /* NodeStatsWidgetBundle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NodeStatsWidgetBundle.swift; sourceTree = "<group>"; };
-		A2BDD1A7F026761C0D47DC2D /* PoolSelectionIntent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PoolSelectionIntent.swift; sourceTree = "<group>"; };
 		EADA59D9EBFEC75537E06910 /* WidgetSnapshot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetSnapshot.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 /* Begin PBXFrameworksBuildPhase section */
@@ -288,7 +286,6 @@
 				3BBF25A4D8D1311BDCE9BAE8 /* NodeStatsWidget.entitlements */,
 				526B6E3201091930CB96C941 /* NodeStatsWidget.swift */,
 				687C0441C08872D9B2BC0E05 /* NodeStatsWidgetBundle.swift */,
-				A2BDD1A7F026761C0D47DC2D /* PoolSelectionIntent.swift */,
 			);
 			path = NodeStatsWidget;
 			sourceTree = "<group>";
@@ -418,7 +415,6 @@
 			files = (
 				1388D91CE78C793C664AE252 /* NodeStatsWidget.swift in Sources */,
 				7E923C33E5796D09A3A0D879 /* NodeStatsWidgetBundle.swift in Sources */,
-				7E68DBD2D006A5EF432A6D17 /* PoolSelectionIntent.swift in Sources */,
 				B77EA6D27E170D718D97DE33 /* WidgetSnapshot.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

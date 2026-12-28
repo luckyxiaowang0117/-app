@@ -5,6 +5,5 @@ import WidgetKit
 struct NodeStatsWidgetBundle: WidgetBundle {
     var body: some Widget {
         NodeStatsQuickWidget()
-        NodeStatsTrafficWidget()
     }
 }

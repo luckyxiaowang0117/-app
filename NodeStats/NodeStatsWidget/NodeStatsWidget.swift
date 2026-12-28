@@ -34,8 +34,8 @@ struct TrafficWidgetProvider: AppIntentTimelineProvider {
     func timeline(for configuration: SelectPoolIntent, in context: Context) async -> Timeline<TrafficWidgetEntry> {
         let cached = WidgetDataStore.load()
 
-        // 若主 App 刚同步过（5 分钟内），直接秒回本地缓存，避免刚添加小组件时卡在骨架占位屏
-        if let cached, Date().timeIntervalSince(cached.updatedAt) < 300 {
+        // 若本地已有 20 分钟内的快照，直接秒回，绝不阻塞在网络请求上
+        if let cached, abs(Date().timeIntervalSince(cached.updatedAt)) < 1200 {
             let entry = TrafficWidgetEntry(
                 date: Date(),
                 snapshot: cached,
@@ -69,7 +69,6 @@ struct TrafficWidgetProvider: AppIntentTimelineProvider {
             snapshot = cached
             nextMinutes = WidgetConstants.autoRefreshIntervalMinutes
         case .failure:
-            // 网络临时异常或超时时立即保留上次缓存快照，15 分钟后自动重试
             snapshot = cached
             nextMinutes = WidgetConstants.retryIntervalMinutes
         }
@@ -321,6 +320,94 @@ private enum WidgetStatsFetcher {
     }
 }
 
+struct NodeStatsQuickProvider: TimelineProvider {
+    func placeholder(in context: Context) -> TrafficWidgetEntry {
+        TrafficWidgetEntry(
+            date: Date(),
+            snapshot: .preview,
+            selectedServer: "main",
+            selectedUsername: nil,
+            isPlaceholder: true
+        )
+    }
+
+    func getSnapshot(in context: Context, completion: @escaping (TrafficWidgetEntry) -> Void) {
+        let data = WidgetDataStore.load() ?? .preview
+        completion(TrafficWidgetEntry(
+            date: Date(),
+            snapshot: data,
+            selectedServer: "main",
+            selectedUsername: data.defaultUsername,
+            isPlaceholder: false
+        ))
+    }
+
+    func getTimeline(in context: Context, completion: @escaping (Timeline<TrafficWidgetEntry>) -> Void) {
+        let cached = WidgetDataStore.load()
+        if let cached, abs(Date().timeIntervalSince(cached.updatedAt)) < 1200 {
+            let entry = TrafficWidgetEntry(
+                date: Date(),
+                snapshot: cached,
+                selectedServer: "main",
+                selectedUsername: cached.defaultUsername,
+                isPlaceholder: false
+            )
+            let next = Date().addingTimeInterval(TimeInterval(WidgetConstants.autoRefreshIntervalMinutes * 60))
+            completion(Timeline(entries: [entry], policy: .after(next)))
+            return
+        }
+
+        Task {
+            let result = await WidgetStatsFetcher.fetchLatest()
+            let snapshot: WidgetSnapshot?
+            let nextMinutes: Int
+            switch result {
+            case .success(let fresh):
+                WidgetDataStore.save(fresh)
+                snapshot = fresh
+                nextMinutes = WidgetConstants.autoRefreshIntervalMinutes
+            case .unauthorized:
+                SharedSessionStore.clear()
+                WidgetDataStore.clear()
+                snapshot = nil
+                nextMinutes = WidgetConstants.autoRefreshIntervalMinutes
+            case .noSession:
+                snapshot = cached
+                nextMinutes = WidgetConstants.autoRefreshIntervalMinutes
+            case .failure:
+                snapshot = cached
+                nextMinutes = WidgetConstants.retryIntervalMinutes
+            }
+            let entry = TrafficWidgetEntry(
+                date: Date(),
+                snapshot: snapshot,
+                selectedServer: "main",
+                selectedUsername: snapshot?.defaultUsername,
+                isPlaceholder: false
+            )
+            let next = Date().addingTimeInterval(TimeInterval(nextMinutes * 60))
+            completion(Timeline(entries: [entry], policy: .after(next)))
+        }
+    }
+}
+
+/// 不依赖 AppIntents 的稳定版小组件，兼容所有第三方签名工具与真机环境
+struct NodeStatsQuickWidget: Widget {
+    let kind: String = "NodeStatsQuickWidget"
+
+    var body: some WidgetConfiguration {
+        StaticConfiguration(
+            kind: kind,
+            provider: NodeStatsQuickProvider()
+        ) { entry in
+            TrafficWidgetEntryView(entry: entry)
+        }
+        .configurationDisplayName("节点流量统计（直显版）")
+        .description("免配置直显：小号日本主力，中号日本主力 + 当前账号今日最活跃设备（高兼容）。")
+        .supportedFamilies([.systemSmall, .systemMedium])
+    }
+}
+
 struct NodeStatsTrafficWidget: Widget {
     let kind: String = WidgetConstants.widgetKind
 
@@ -332,8 +419,8 @@ struct NodeStatsTrafficWidget: Widget {
         ) { entry in
             TrafficWidgetEntryView(entry: entry)
         }
-        .configurationDisplayName("节点流量统计")
-        .description("小号显示单个流量池；中号左侧显示日本主力，右侧显示指定用户今日用量与最活跃设备。")
+        .configurationDisplayName("节点流量统计（可编辑）")
+        .description("长按编辑：小号可选流量池，中号可选指定用户。")
         .supportedFamilies([.systemSmall, .systemMedium])
     }
 }

@@ -2,6 +2,7 @@ import SwiftUI
 
 struct MainTabView: View {
     @EnvironmentObject private var appState: AppState
+    @Environment(\.scenePhase) private var scenePhase
     @StateObject private var statsVM = StatsViewModel()
     @StateObject private var adminVM = AdminViewModel()
 
@@ -43,6 +44,17 @@ struct MainTabView: View {
             }
             if isAdmin && adminVM.users.isEmpty {
                 await adminVM.refresh()
+            }
+        }
+        .task(id: "\(appState.refreshInterval.rawValue)-\(scenePhase == .active)") {
+            guard scenePhase == .active else { return }
+            let intervalSeconds = UInt64(appState.refreshInterval.rawValue * 60)
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: intervalSeconds * 1_000_000_000)
+                guard !Task.isCancelled, scenePhase == .active else { break }
+                if !statsVM.isLoading && !statsVM.isHistoricalMonth {
+                    await statsVM.refresh()
+                }
             }
         }
     }

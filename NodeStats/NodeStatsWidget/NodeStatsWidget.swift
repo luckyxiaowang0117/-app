@@ -276,8 +276,10 @@ struct NodeStatsQuickProvider: TimelineProvider {
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<TrafficWidgetEntry>) -> Void) {
         let prefs = WidgetPreferencesStore.load()
+        let intervalMinutes = WidgetRefreshInterval.sanitized(prefs.refreshIntervalMinutes).rawValue
+        let cacheFreshSeconds = max(60, Double(intervalMinutes * 60) * 0.8)
         let cached = WidgetDataStore.load()
-        if let cached, abs(Date().timeIntervalSince(cached.updatedAt)) < 1200 {
+        if let cached, abs(Date().timeIntervalSince(cached.updatedAt)) < cacheFreshSeconds {
             let entry = TrafficWidgetEntry(
                 date: Date(),
                 snapshot: cached,
@@ -286,7 +288,7 @@ struct NodeStatsQuickProvider: TimelineProvider {
                 appearanceMode: prefs.appearanceMode,
                 isPlaceholder: false
             )
-            let next = Date().addingTimeInterval(TimeInterval(WidgetConstants.autoRefreshIntervalMinutes * 60))
+            let next = Date().addingTimeInterval(TimeInterval(intervalMinutes * 60))
             completion(Timeline(entries: [entry], policy: .after(next)))
             return
         }
@@ -299,18 +301,18 @@ struct NodeStatsQuickProvider: TimelineProvider {
             case .success(let fresh):
                 WidgetDataStore.save(fresh)
                 snapshot = fresh
-                nextMinutes = WidgetConstants.autoRefreshIntervalMinutes
+                nextMinutes = intervalMinutes
             case .unauthorized:
                 SharedSessionStore.clear()
                 WidgetDataStore.clear()
                 snapshot = nil
-                nextMinutes = WidgetConstants.autoRefreshIntervalMinutes
+                nextMinutes = intervalMinutes
             case .noSession:
                 snapshot = cached
-                nextMinutes = WidgetConstants.autoRefreshIntervalMinutes
+                nextMinutes = intervalMinutes
             case .failure:
                 snapshot = cached
-                nextMinutes = WidgetConstants.retryIntervalMinutes
+                nextMinutes = min(intervalMinutes, WidgetConstants.retryIntervalMinutes)
             }
             let entry = TrafficWidgetEntry(
                 date: Date(),

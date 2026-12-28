@@ -28,6 +28,7 @@ final class AppState: ObservableObject {
     @Published var selectedTab: MainTab = .traffic
     @Published var toast: ToastMessage?
     @Published var appearanceMode: AppearanceMode
+    @Published var refreshInterval: WidgetRefreshInterval
 
     private var toastTask: Task<Void, Never>?
 
@@ -37,6 +38,7 @@ final class AppState: ObservableObject {
         self.appearanceMode = mode
 
         var prefs = WidgetPreferencesStore.load()
+        self.refreshInterval = WidgetRefreshInterval.sanitized(prefs.refreshIntervalMinutes)
         if prefs.appearanceMode != mode.rawValue {
             prefs.appearanceMode = mode.rawValue
             WidgetPreferencesStore.save(prefs)
@@ -65,6 +67,14 @@ final class AppState: ObservableObject {
         UserDefaults.standard.set(mode.rawValue, forKey: AppConfig.appearanceModeKey)
         var prefs = WidgetPreferencesStore.load()
         prefs.appearanceMode = mode.rawValue
+        WidgetPreferencesStore.save(prefs)
+        WidgetCenter.shared.reloadAllTimelines()
+    }
+
+    func setRefreshInterval(_ interval: WidgetRefreshInterval) {
+        refreshInterval = interval
+        var prefs = WidgetPreferencesStore.load()
+        prefs.refreshIntervalMinutes = interval.rawValue
         WidgetPreferencesStore.save(prefs)
         WidgetCenter.shared.reloadAllTimelines()
     }

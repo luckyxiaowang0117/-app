@@ -62,6 +62,25 @@ struct SettingsView: View {
                     .pickerStyle(.segmented)
                 }
 
+                // 数据同步（主 App 与小组件共用）
+                Section {
+                    Picker("自动刷新间隔", selection: Binding(
+                        get: { appState.refreshInterval },
+                        set: { newInterval in
+                            appState.setRefreshInterval(newInterval)
+                            appState.showToast("已设为每 \(newInterval.label) 自动刷新", kind: .success)
+                        }
+                    )) {
+                        ForEach(WidgetRefreshInterval.allCases) { interval in
+                            Text(interval.label).tag(interval)
+                        }
+                    }
+                } header: {
+                    Text("自动刷新")
+                } footer: {
+                    Text("主 App 前台定时拉取与桌面小组件后台更新共用此设定；小组件实际触发时刻可能受 iOS 系统调度略微延迟。")
+                }
+
                 // 桌面小组件配置
                 Section {
                     Picker("小号显示流量池", selection: $smallPoolServer) {

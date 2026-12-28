@@ -227,6 +227,30 @@ enum WidgetDataStore {
     }
 }
 
+enum WidgetRefreshInterval: Int, CaseIterable, Identifiable, Codable {
+    case m15 = 15
+    case m30 = 30
+    case h1 = 60
+    case h2 = 120
+    case h6 = 360
+
+    var id: Int { rawValue }
+
+    var label: String {
+        switch self {
+        case .m15: return "15 分钟"
+        case .m30: return "30 分钟"
+        case .h1: return "1 小时"
+        case .h2: return "2 小时"
+        case .h6: return "6 小时"
+        }
+    }
+
+    static func sanitized(_ minutes: Int) -> WidgetRefreshInterval {
+        WidgetRefreshInterval(rawValue: minutes) ?? .m30
+    }
+}
+
 struct WidgetPreferences: Codable, Equatable {
     /// 小号显示的流量池：main / night / vultr
     var smallPoolServer: String
@@ -234,15 +258,19 @@ struct WidgetPreferences: Codable, Equatable {
     var mediumUsername: String?
     /// 外观模式：dark / light / system（默认跟随 App 的默认深色）
     var appearanceMode: String
+    /// 主 App 与小组件共用的自动刷新间隔（分钟）
+    var refreshIntervalMinutes: Int
 
     init(
         smallPoolServer: String = "main",
         mediumUsername: String? = nil,
-        appearanceMode: String = "dark"
+        appearanceMode: String = "dark",
+        refreshIntervalMinutes: Int = WidgetRefreshInterval.m30.rawValue
     ) {
         self.smallPoolServer = smallPoolServer
         self.mediumUsername = mediumUsername
         self.appearanceMode = appearanceMode
+        self.refreshIntervalMinutes = WidgetRefreshInterval.sanitized(refreshIntervalMinutes).rawValue
     }
 
     init(from decoder: Decoder) throws {
@@ -250,9 +278,16 @@ struct WidgetPreferences: Codable, Equatable {
         self.smallPoolServer = try c.decodeIfPresent(String.self, forKey: .smallPoolServer) ?? "main"
         self.mediumUsername = try c.decodeIfPresent(String.self, forKey: .mediumUsername)
         self.appearanceMode = try c.decodeIfPresent(String.self, forKey: .appearanceMode) ?? "dark"
+        let rawInterval = try c.decodeIfPresent(Int.self, forKey: .refreshIntervalMinutes) ?? WidgetRefreshInterval.m30.rawValue
+        self.refreshIntervalMinutes = WidgetRefreshInterval.sanitized(rawInterval).rawValue
     }
 
-    static let `default` = WidgetPreferences(smallPoolServer: "main", mediumUsername: nil, appearanceMode: "dark")
+    static let `default` = WidgetPreferences(
+        smallPoolServer: "main",
+        mediumUsername: nil,
+        appearanceMode: "dark",
+        refreshIntervalMinutes: WidgetRefreshInterval.m30.rawValue
+    )
 }
 
 enum WidgetPreferencesStore {

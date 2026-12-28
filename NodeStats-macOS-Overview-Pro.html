@@ -1,0 +1,927 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>节点流量统计 — macOS 全页面 V2 视觉预览</title>
+<style>
+  :root {
+    --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Helvetica Neue", Arial, sans-serif;
+
+    --win-bg: rgba(12, 17, 24, 0.88);
+    --sidebar-bg: rgba(16, 22, 31, 0.68);
+    --surface: rgba(20, 27, 38, 0.78);
+    --surface-2: rgba(255, 255, 255, 0.036);
+    --subtle: rgba(255, 255, 255, 0.055);
+    --border: rgba(255, 255, 255, 0.085);
+    --border-bright: rgba(255, 255, 255, 0.16);
+    --track: rgba(255, 255, 255, 0.08);
+
+    --text: #f1f5f9;
+    --text-2: #9fb0c4;
+    --text-3: #64748b;
+
+    --accent: #2dd4bf;
+    --accent-soft: rgba(45, 212, 191, 0.13);
+    --accent-text: #042f2e;
+    --online: #22c55e;
+    --online-soft: rgba(34, 197, 94, 0.14);
+    --warn: #f59e0b;
+    --warn-soft: rgba(245, 158, 11, 0.14);
+    --danger: #ef4444;
+    --danger-soft: rgba(239, 68, 68, 0.15);
+    --muted-tag-bg: rgba(148, 163, 184, 0.14);
+    --muted-tag-fg: #94a3b8;
+
+    --c-main: #2dd4bf;
+    --c-night: #38bdf8;
+    --c-vultr: #a78bfa;
+
+    --spot: rgba(45, 212, 191, 0.11);
+    --win-shadow: 0 40px 100px rgba(0, 0, 0, 0.66), 0 0 0 0.5px rgba(255, 255, 255, 0.15), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    --ambient:
+      radial-gradient(ellipse 65% 45% at 18% 8%, rgba(45, 212, 191, 0.15), transparent 60%),
+      radial-gradient(ellipse 45% 40% at 88% 22%, rgba(56, 189, 248, 0.10), transparent 60%),
+      linear-gradient(155deg, #06090e 0%, #0b1119 52%, #070a0f 100%);
+  }
+
+  [data-theme="light"] {
+    --win-bg: rgba(248, 250, 253, 0.92);
+    --sidebar-bg: rgba(235, 240, 247, 0.82);
+    --surface: rgba(255, 255, 255, 0.92);
+    --surface-2: rgba(15, 23, 42, 0.032);
+    --subtle: rgba(15, 23, 42, 0.048);
+    --border: rgba(15, 23, 42, 0.085);
+    --border-bright: rgba(15, 23, 42, 0.15);
+    --track: rgba(15, 23, 42, 0.08);
+
+    --text: #0f172a;
+    --text-2: #475569;
+    --text-3: #64748b;
+
+    --accent: #0f766e;
+    --accent-soft: rgba(15, 118, 110, 0.10);
+    --accent-text: #ffffff;
+    --online: #16a34a;
+    --online-soft: rgba(22, 163, 74, 0.12);
+    --warn: #b45309;
+    --warn-soft: rgba(217, 119, 6, 0.12);
+    --danger: #dc2626;
+    --danger-soft: rgba(220, 38, 38, 0.10);
+    --muted-tag-bg: rgba(100, 116, 139, 0.12);
+    --muted-tag-fg: #64748b;
+
+    --c-main: #0f766e;
+    --c-night: #0284c7;
+    --c-vultr: #7c3aed;
+
+    --spot: rgba(15, 118, 110, 0.065);
+    --win-shadow: 0 32px 80px rgba(15, 23, 42, 0.15), 0 0 0 0.5px rgba(15, 23, 42, 0.10), inset 0 1px 0 rgba(255, 255, 255, 0.95);
+    --ambient:
+      radial-gradient(ellipse 65% 45% at 18% 8%, rgba(20, 184, 166, 0.16), transparent 60%),
+      radial-gradient(ellipse 45% 40% at 88% 22%, rgba(56, 189, 248, 0.12), transparent 60%),
+      linear-gradient(155deg, #e7edf4 0%, #eff3f8 52%, #e4ebf3 100%);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: var(--font-sans);
+    background: var(--ambient);
+    background-attachment: fixed;
+    color: var(--text);
+    min-height: 100vh;
+    padding: 20px 24px 60px;
+    -webkit-font-smoothing: antialiased;
+  }
+  .tabular { font-variant-numeric: tabular-nums; }
+  button, input, select { font: inherit; color: inherit; }
+
+  .stage { max-width: 1180px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+
+  /* Demo Control Bar */
+  .demo-bar {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+    padding: 9px 15px; border-radius: 14px;
+    background: var(--win-bg); border: 1px solid var(--border); backdrop-filter: blur(24px);
+    font-size: 12px;
+  }
+  .demo-title { font-weight: 650; }
+  .demo-sub { color: var(--text-3); margin-left: 8px; }
+  .controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+  .seg {
+    display: inline-flex; padding: 2.5px; border-radius: 9px;
+    background: var(--subtle); border: 1px solid var(--border);
+  }
+  .seg button {
+    border: none; background: transparent; color: var(--text-2);
+    font-size: 11.5px; font-weight: 500;
+    padding: 4.5px 10px; border-radius: 6.5px; cursor: pointer; transition: all 140ms ease; white-space: nowrap;
+  }
+  .seg button.active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+
+  .toggle-chip {
+    border: 1px solid var(--border-bright); background: var(--subtle); color: var(--text-2);
+    font-size: 11.5px; font-weight: 500;
+    padding: 5px 11px; border-radius: 8px; cursor: pointer; transition: all 140ms ease;
+  }
+  .toggle-chip.active { background: var(--accent-soft); color: var(--accent); border-color: transparent; font-weight: 600; }
+
+  /* macOS Window */
+  .window {
+    border-radius: 20px; background: var(--win-bg);
+    backdrop-filter: blur(36px) saturate(165%);
+    -webkit-backdrop-filter: blur(36px) saturate(165%);
+    border: 1px solid var(--border); box-shadow: var(--win-shadow);
+    display: grid; grid-template-columns: 208px 1fr; min-height: 670px; overflow: hidden;
+  }
+
+  /* Sidebar */
+  .sidebar {
+    background: var(--sidebar-bg); border-right: 1px solid var(--border);
+    padding: 15px 12px 14px; display: flex; flex-direction: column;
+  }
+  .lights { display: flex; gap: 7px; padding: 0 4px 18px; }
+  .light { width: 12px; height: 12px; border-radius: 50%; border: 0.5px solid rgba(0,0,0,0.18); }
+  .light.r { background: #ff5f57; } .light.y { background: #febc2e; } .light.g { background: #28c840; }
+
+  .brand {
+    display: flex; align-items: center; gap: 9px; padding: 0 6px 14px; margin-bottom: 10px;
+    border-bottom: 1px solid var(--border);
+  }
+  .brand-mark {
+    width: 30px; height: 30px; border-radius: 9px;
+    background: var(--accent-soft); color: var(--accent);
+    display: flex; align-items: center; justify-content: center;
+  }
+  .brand-name { font-size: 13.5px; font-weight: 700; }
+  .brand-sub { font-size: 10px; color: var(--text-3); margin-top: 1px; }
+
+  .nav { display: flex; flex-direction: column; gap: 3px; flex: 1; }
+  .nav-item {
+    border: none; background: transparent; width: 100%; text-align: left;
+    padding: 8.5px 10px; border-radius: 9px; font-size: 13px; font-weight: 500;
+    color: var(--text-2); display: flex; align-items: center; gap: 9px; cursor: pointer;
+    transition: all 140ms ease;
+  }
+  .nav-item:hover { background: var(--subtle); color: var(--text); }
+  .nav-item.active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+  .nav-badge {
+    margin-left: auto; font-size: 10.5px; font-weight: 600; padding: 1px 6.5px;
+    border-radius: 999px; background: var(--subtle); color: var(--text-3);
+  }
+  .nav-item.active .nav-badge { background: rgba(45, 212, 191, 0.16); color: var(--accent); }
+
+  .sb-foot {
+    margin-top: auto; padding: 11px 8px 0; border-top: 1px solid var(--border);
+    font-size: 11px; color: var(--text-2); display: flex; align-items: center; gap: 7px;
+  }
+
+  /* Main Area */
+  .main { display: flex; flex-direction: column; min-width: 0; }
+  .toolbar {
+    height: 58px; padding: 0 22px; border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  }
+  .tb-left { display: flex; align-items: center; gap: 10px; }
+  .tb-title { font-size: 17px; font-weight: 700; letter-spacing: -0.025em; }
+  .live-pill {
+    display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: 999px;
+    background: var(--online-soft); color: var(--online); font-size: 11px; font-weight: 600;
+  }
+  .pulse-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--online); position: relative; flex-shrink: 0; }
+  .pulse-dot::after {
+    content: ""; position: absolute; inset: -3px; border-radius: 50%;
+    border: 1.5px solid var(--online); animation: pulse 2.2s ease-out infinite;
+  }
+  @keyframes pulse { 0% { transform: scale(0.7); opacity: 0.9; } 100% { transform: scale(2.1); opacity: 0; } }
+
+  .tb-right { display: flex; align-items: center; gap: 8px; }
+  .btn {
+    padding: 5.5px 11px; border-radius: 8px; font-size: 12px; font-weight: 500;
+    border: 1px solid var(--border); background: var(--subtle); color: var(--text); cursor: pointer;
+    display: inline-flex; align-items: center; gap: 5px; transition: all 130ms ease; white-space: nowrap;
+  }
+  .btn:hover { border-color: var(--border-bright); background: var(--surface-2); }
+  .btn-sm { padding: 4px 8.5px; font-size: 11px; border-radius: 7px; }
+  .btn-primary { background: var(--accent); color: var(--accent-text); border-color: transparent; font-weight: 600; }
+  .btn-primary:hover { filter: brightness(1.08); background: var(--accent); }
+  .btn-soft { background: var(--accent-soft); color: var(--accent); border-color: transparent; font-weight: 600; }
+  .btn-danger-soft { background: transparent; color: var(--danger); border-color: transparent; }
+  .btn-danger-soft:hover { background: var(--danger-soft); }
+  .btn:disabled { opacity: 0.42; cursor: not-allowed; }
+
+  .content { padding: 18px 22px 24px; display: flex; flex-direction: column; gap: 14px; flex: 1; }
+
+  /* Card + Spotlight */
+  .card {
+    position: relative; border-radius: 16px; background: var(--surface);
+    border: 1px solid var(--border); overflow: hidden;
+    transition: border-color 180ms ease, transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 180ms ease;
+  }
+  .card::before {
+    content: ""; position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity 240ms ease;
+    background: radial-gradient(320px circle at var(--mx, 50%) var(--my, 10%), var(--spot), transparent 62%);
+  }
+  .card:hover { border-color: var(--border-bright); }
+  .card:hover::before { opacity: 1; }
+
+  .tag {
+    display: inline-flex; align-items: center; gap: 4px;
+    font-size: 10.2px; font-weight: 600; padding: 2px 7.5px; border-radius: 999px; white-space: nowrap;
+  }
+  .tag.ok { background: var(--accent-soft); color: var(--accent); }
+  .tag.on { background: var(--online-soft); color: var(--online); }
+  .tag.warn { background: var(--warn-soft); color: var(--warn); }
+  .tag.danger { background: var(--danger-soft); color: var(--danger); }
+  .tag.retire { background: var(--muted-tag-bg); color: var(--muted-tag-fg); }
+
+  /* Bar Track */
+  .bar-track { width: 100%; height: 7px; border-radius: 999px; background: var(--track); overflow: hidden; position: relative; }
+  .bar-track.sm { height: 5px; }
+  .bar-fill { height: 100%; border-radius: 999px; position: relative; overflow: hidden; transition: width 700ms cubic-bezier(0.22, 1, 0.36, 1); }
+  .bar-fill::after {
+    content: ""; position: absolute; inset: 0;
+    background: linear-gradient(90deg, transparent, rgba(255,255,255,0.40), transparent);
+    transform: translateX(-100%); animation: sheen 3.2s ease-in-out infinite;
+  }
+  @keyframes sheen { 0% { transform: translateX(-100%); } 55%, 100% { transform: translateX(180%); } }
+
+  /* KPI Strip */
+  .kpi-strip { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+  .kpi-tile { padding: 13px 16px; display: flex; align-items: center; justify-content: space-between; }
+  .kpi-label { font-size: 11px; color: var(--text-3); margin-bottom: 4px; }
+  .kpi-val { font-size: 22px; font-weight: 700; letter-spacing: -0.025em; }
+  .kpi-sub { font-size: 10.5px; color: var(--text-3); margin-left: 4px; font-weight: 500; }
+  .kpi-icon {
+    width: 34px; height: 34px; border-radius: 10px;
+    background: var(--accent-soft); color: var(--accent);
+    display: flex; align-items: center; justify-content: center;
+  }
+
+  /* Filter Toolbar */
+  .filter-bar {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+  }
+  .filter-left { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .search-input {
+    width: 210px; height: 32px; padding: 0 11px 0 30px; border-radius: 9px;
+    border: 1px solid var(--border); background: var(--surface-2); font-size: 12px; outline: none;
+    transition: border-color 140ms ease;
+  }
+  .search-input:focus { border-color: var(--accent); }
+  .search-wrap { position: relative; display: inline-flex; align-items: center; }
+  .search-ico { position: absolute; left: 9px; color: var(--text-3); pointer-events: none; }
+
+  .pill {
+    border: 1px solid var(--border); background: var(--surface-2); color: var(--text-2);
+    font-size: 11.5px; font-weight: 500; padding: 4.5px 11px; border-radius: 999px; cursor: pointer;
+    transition: all 130ms ease;
+  }
+  .pill:hover { color: var(--text); border-color: var(--border-bright); }
+  .pill.active { background: var(--accent-soft); color: var(--accent); border-color: transparent; font-weight: 600; }
+
+  /* ===== Overview Page ===== */
+  .hero-grid { display: grid; grid-template-columns: 1.85fr 1fr; gap: 14px; }
+  .hero-grid.single-mode { grid-template-columns: 1fr; }
+  .hero-card { padding: 18px 20px 16px; display: flex; flex-direction: column; justify-content: space-between; gap: 13px; }
+  .hero-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+  .hero-title { font-size: 15.5px; font-weight: 700; }
+  .hero-sub { font-size: 11px; color: var(--text-3); margin-top: 3px; }
+  .hero-mid { display: flex; align-items: center; justify-content: space-between; gap: 18px; }
+  .hero-used { font-size: 38px; font-weight: 700; letter-spacing: -0.04em; line-height: 1; }
+  .ring-lg { position: relative; width: 90px; height: 90px; flex-shrink: 0; }
+  .ring-lg svg { width: 90px; height: 90px; transform: rotate(-90deg); }
+  .ring-bg { fill: none; stroke: var(--track); stroke-width: 7.5; }
+  .ring-fg { fill: none; stroke-width: 7.5; stroke-linecap: round; transition: stroke-dashoffset 820ms cubic-bezier(0.22, 1, 0.36, 1); }
+  .ring-center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  .ring-pct { font-size: 16.5px; font-weight: 700; }
+  .ring-lbl { font-size: 9px; color: var(--text-3); }
+
+  .metrics-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 9px; }
+  .metric-box { padding: 9px 11px; border-radius: 11px; background: var(--surface-2); border: 1px solid var(--border); display: flex; flex-direction: column; gap: 3px; }
+  .metric-k { font-size: 10px; color: var(--text-3); }
+  .metric-v { font-size: 13.5px; font-weight: 700; }
+  .metric-note { font-size: 9.5px; color: var(--text-3); }
+  .hero-foot { padding-top: 9px; border-top: 1px solid var(--border); display: flex; justify-content: space-between; font-size: 11px; color: var(--text-3); }
+
+  .retire-stack { display: flex; flex-direction: column; gap: 12px; }
+  .retire-card { flex: 1; padding: 13px 15px; display: flex; flex-direction: column; justify-content: space-between; gap: 8px; opacity: 0.92; }
+
+  .analytics-grid { display: grid; grid-template-columns: 1fr 1.25fr; gap: 14px; }
+  .panel { padding: 16px 18px; display: flex; flex-direction: column; gap: 12px; }
+  .panel-title { font-size: 13.5px; font-weight: 650; }
+  .panel-sub { font-size: 10.5px; color: var(--text-3); }
+
+  .bar-chart { display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; height: 152px; padding-top: 14px; }
+  .bc-col { flex: 1; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 6px; }
+  .bc-bar-wrap { width: 100%; max-width: 34px; flex: 1; display: flex; align-items: flex-end; background: var(--surface-2); border-radius: 7px 7px 4px 4px; overflow: hidden; }
+  .bc-bar { width: 100%; border-radius: 7px 7px 4px 4px; transition: height 560ms ease; }
+  .bc-name { font-size: 9.8px; color: var(--text-3); white-space: nowrap; }
+
+  /* ===== Devices Page (Pro) ===== */
+  .dev-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 13px; }
+  .dev-card { padding: 15px 16px; display: flex; flex-direction: column; gap: 11px; }
+  .dev-card.is-disabled { opacity: 0.6; }
+  .dev-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+  .dev-title-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .dev-name { font-size: 14px; font-weight: 700; }
+  .dot-on { width: 6.5px; height: 6.5px; border-radius: 50%; background: var(--online); box-shadow: 0 0 0 2.5px var(--online-soft); }
+  .dot-off { width: 6.5px; height: 6.5px; border-radius: 50%; background: var(--text-3); opacity: 0.55; }
+  .dev-status { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; color: var(--text-3); white-space: nowrap; }
+  .dev-status.on { color: var(--online); font-weight: 600; }
+
+  .dev-main-kpi {
+    display: flex; align-items: baseline; justify-content: space-between; gap: 8px;
+  }
+  .dev-big { font-size: 23px; font-weight: 700; letter-spacing: -0.025em; }
+  .dev-sub-meta { font-size: 10.8px; color: var(--text-3); }
+
+  .dev-retire-box {
+    padding: 7px 10px; border-radius: 9px; background: var(--surface-2); border: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between; font-size: 10.5px; color: var(--text-2);
+  }
+  .dev-actions {
+    padding-top: 9px; border-top: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap;
+  }
+
+  /* ===== Users Page (Pro) ===== */
+  .user-card-list { display: flex; flex-direction: column; gap: 10px; }
+  .user-row-card {
+    padding: 14px 18px; display: grid; grid-template-columns: 1.5fr 1.6fr 1fr auto; gap: 16px; align-items: center;
+  }
+  .user-row-card.is-disabled { opacity: 0.62; }
+  .avatar {
+    width: 34px; height: 34px; border-radius: 50%;
+    background: var(--accent-soft); color: var(--accent);
+    font-size: 13px; font-weight: 700; display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+  }
+  .u-ident { display: flex; align-items: center; gap: 11px; min-width: 0; }
+  .u-name { font-size: 14px; font-weight: 700; }
+  .u-badges { display: flex; gap: 5px; flex-wrap: wrap; margin-top: 3px; }
+  .u-share { display: flex; flex-direction: column; gap: 5px; }
+  .u-share-top { display: flex; justify-content: space-between; font-size: 11.5px; }
+  .u-dev-stat { text-align: right; }
+  .u-dev-big { font-size: 15px; font-weight: 700; }
+  .u-dev-sub { font-size: 10.5px; color: var(--text-3); margin-top: 2px; }
+  .u-actions { display: flex; align-items: center; gap: 6px; }
+
+  /* Settings */
+  .settings-group { border-radius: 15px; background: var(--surface); border: 1px solid var(--border); overflow: hidden; }
+  .settings-row {
+    padding: 13px 16px; display: flex; align-items: center; justify-content: space-between; gap: 16px;
+    border-bottom: 1px solid var(--border); font-size: 13px;
+  }
+  .settings-row:last-child { border-bottom: none; }
+  .settings-sub { font-size: 11px; color: var(--text-3); margin-top: 2px; }
+
+  /* Toast */
+  .toast {
+    position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%) translateY(14px);
+    padding: 9px 16px; border-radius: 11px; background: var(--surface); border: 1px solid var(--border-bright);
+    box-shadow: 0 12px 30px rgba(0,0,0,0.35); font-size: 12.5px; font-weight: 500;
+    opacity: 0; pointer-events: none; transition: all 180ms ease; z-index: 90;
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  @media (max-width: 980px) {
+    .window { grid-template-columns: 1fr; }
+    .hero-grid, .analytics-grid, .dev-grid, .kpi-strip { grid-template-columns: 1fr; }
+    .user-row-card { grid-template-columns: 1fr; gap: 10px; }
+    .u-dev-stat { text-align: left; }
+  }
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="demo-bar">
+    <div>
+      <span class="demo-title">macOS 全页面 V2 交互预览</span>
+      <span class="demo-sub">点击左侧边栏即可切换「流量概览 / 设备管理 / 用户管理 / 设置」体验完整交互</span>
+    </div>
+    <div class="controls">
+      <button type="button" class="toggle-chip active" id="btn-toggle-retire">显示即将到期节点</button>
+      <div class="seg">
+        <button type="button" class="active" data-scenario="normal">正常</button>
+        <button type="button" data-scenario="warning">预警</button>
+        <button type="button" data-scenario="danger">告急</button>
+      </div>
+      <div class="seg">
+        <button type="button" class="active" data-theme-btn="dark">深色</button>
+        <button type="button" data-theme-btn="light">浅色</button>
+      </div>
+    </div>
+  </div>
+
+  <section class="window">
+    <aside class="sidebar">
+      <div class="lights"><span class="light r"></span><span class="light y"></span><span class="light g"></span></div>
+      <div class="brand">
+        <div class="brand-mark">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
+        </div>
+        <div>
+          <div class="brand-name">节点流量统计</div>
+          <div class="brand-sub">macOS 客户端</div>
+        </div>
+      </div>
+
+      <nav class="nav">
+        <button type="button" class="nav-item active" data-page="traffic">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><line x1="12" x2="12" y1="20" y2="10"/><line x1="18" x2="18" y1="20" y2="4"/><line x1="6" x2="6" y1="20" y2="16"/></svg>
+          流量概览
+        </button>
+        <button type="button" class="nav-item" data-page="devices">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
+          设备管理 <span class="nav-badge tabular" id="nav-dev-count">8</span>
+        </button>
+        <button type="button" class="nav-item" data-page="users">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg>
+          用户管理 <span class="nav-badge tabular">4</span>
+        </button>
+        <button type="button" class="nav-item" data-page="settings">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          设置
+        </button>
+      </nav>
+
+      <div class="sb-foot tabular">
+        <span class="pulse-dot"></span>
+        <span>菜单栏 · 余 <strong id="sb-pct" style="color:var(--online)">99.8%</strong></span>
+      </div>
+    </aside>
+
+    <div class="main">
+      <header class="toolbar">
+        <div class="tb-left">
+          <h1 class="tb-title" id="tb-title">流量概览</h1>
+          <span class="live-pill" id="tb-live"><span class="pulse-dot"></span>实时监控中</span>
+        </div>
+        <div class="tb-right" id="tb-actions"></div>
+      </header>
+      <div class="content" id="page-content"></div>
+    </div>
+  </section>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+  const POOLS = {
+    normal: {
+      main:  { label: "日本主力 666（110档）", used: 4.53, total: 2048, today: 1.20, days: 31, reset: "1月28日", avgDay: 0.16, health: "充裕，远低于日均安全线 (66.1 GB/天)" },
+      night: { label: "临时节点 666", used: 23.15, total: 1024, today: 4.82, days: 29, reset: "1月26日" },
+      vultr: { label: "店内 Vultr", used: 148.62, total: 2048, today: 18.25, days: 20, reset: "1月17日", balance: -42.30, pending: 6.18 }
+    },
+    warning: {
+      main:  { label: "日本主力 666（110档）", used: 1720.32, total: 2048, today: 46.80, days: 6, reset: "1月28日", avgDay: 68.81, health: "偏高，按当前速率约 4.8 天耗尽" },
+      night: { label: "临时节点 666", used: 862.40, total: 1024, today: 21.15, days: 4, reset: "1月26日" },
+      vultr: { label: "店内 Vultr", used: 1120.00, total: 2048, today: 24.50, days: 12, reset: "1月17日", balance: -18.50, pending: 11.40 }
+    },
+    danger: {
+      main:  { label: "日本主力 666（110档）", used: 1978.40, total: 2048, today: 58.90, days: 2, reset: "1月28日", avgDay: 76.09, throttled: true, health: "已触及高水位，建议留意限速状态" },
+      night: { label: "临时节点 666", used: 990.12, total: 1024, today: 31.20, days: 1, reset: "1月26日" },
+      vultr: { label: "店内 Vultr", used: 1785.60, total: 2048, today: 42.10, days: 5, reset: "1月17日", balance: -4.20, pending: 15.80 }
+    }
+  };
+
+  const DEVICES = [
+    { id: "dev-01", name: "iPhone 18pro", owner: "xiaowang", online: true, enabled: true, withHome: true, last: "刚刚", mainM: 2.15, mainT: 0.84, up: 0.28, down: 1.87, nightM: 8.42, vultrM: 28.10 },
+    { id: "dev-02", name: "Mac-M6", owner: "xiaowang", online: true, enabled: true, withHome: true, last: "刚刚", mainM: 1.24, mainT: 0.26, up: 0.19, down: 1.05, nightM: 6.15, vultrM: 58.40 },
+    { id: "dev-03", name: "iPhone 15pro", owner: "LYG", online: true, enabled: true, withHome: true, last: "1 分钟前", mainM: 0.82, mainT: 0.05, up: 0.09, down: 0.73, nightM: 1.38, vultrM: 11.42 },
+    { id: "dev-04", name: "Windows 台式机1", owner: "RMQ", online: true, enabled: true, withHome: true, last: "刚刚", mainM: 0.32, mainT: 0.10, up: 0.05, down: 0.27, nightM: 4.80, vultrM: 36.20 },
+    { id: "dev-05", name: "Mac-M4", owner: "xiaowang", online: false, enabled: true, withHome: true, last: "42 分钟前", mainM: 0.18, mainT: 0.00, up: 0.02, down: 0.16, nightM: 0.00, vultrM: 1.20 },
+    { id: "dev-06", name: "小米 14", owner: "xiaowang", online: false, enabled: true, withHome: false, last: "3 小时前", mainM: 0.06, mainT: 0.00, up: 0.01, down: 0.05, nightM: 0.00, vultrM: 0.00 },
+    { id: "dev-07", name: "华为折叠手机", owner: "RMQ", online: false, enabled: true, withHome: false, last: "昨天", mainM: 0.02, mainT: 0.00, up: 0.00, down: 0.02, nightM: 2.40, vultrM: 14.50 },
+    { id: "dev-08", name: "Windows 旧机", owner: "ZJQ", online: false, enabled: false, withHome: true, last: "12 天前", mainM: 0.00, mainT: 0.00, up: 0.00, down: 0.00, nightM: 0.00, vultrM: 0.00 }
+  ];
+
+  const USERS = [
+    { name: "xiaowang", role: "管理员", enabled: true, mustChange: false, isSelf: true, devs: 8, online: 2, month: 3.63, today: 1.10 },
+    { name: "LYG", role: "普通用户", enabled: true, mustChange: false, isSelf: false, devs: 2, online: 1, month: 0.82, today: 0.05 },
+    { name: "RMQ", role: "普通用户", enabled: true, mustChange: true, isSelf: false, devs: 3, online: 1, month: 0.34, today: 0.10 },
+    { name: "ZJQ", role: "普通用户", enabled: false, mustChange: false, isSelf: false, devs: 3, online: 0, month: 0.00, today: 0.00 }
+  ];
+
+  let state = {
+    page: "devices", // 默认停在设备管理让用户一眼看到这次优化的新界面，可随时切流量概览/用户管理
+    scenario: "normal",
+    showRetiring: true,
+    chartPool: "main",
+    devOwner: "ALL",
+    devStatus: "ALL",
+    devSearch: "",
+    userSearch: ""
+  };
+
+  function fmt(n) { return Number(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+  function fmtInt(n) { return Math.round(n).toLocaleString("en-US"); }
+  function fmtUSD(n) { return (n < 0 ? "-$" : "$") + Math.abs(n).toFixed(2); }
+  function st(pct) {
+    if (pct >= 95) return { cls: "danger", col: "var(--danger)", grad: "linear-gradient(90deg,#dc2626,#ef4444)" };
+    if (pct >= 80) return { cls: "warn", col: "var(--warn)", grad: "linear-gradient(90deg,#d97706,#f59e0b)" };
+    return { cls: "ok", col: "var(--online)", grad: "linear-gradient(90deg,#0d9488,#2dd4bf)" };
+  }
+
+  let toastTimer;
+  function showToast(msg) {
+    const el = document.getElementById("toast");
+    el.textContent = msg; el.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove("show"), 2000);
+  }
+
+  function bindSpotlight() {
+    document.querySelectorAll(".card").forEach(card => {
+      card.onmousemove = e => {
+        const r = card.getBoundingClientRect();
+        card.style.setProperty("--mx", (e.clientX - r.left) + "px");
+        card.style.setProperty("--my", (e.clientY - r.top) + "px");
+      };
+    });
+  }
+
+  function render() {
+    const m = POOLS[state.scenario].main;
+    const usedPct = Math.min(100, (m.used / m.total) * 100);
+    const remainPct = Math.max(0, 100 - usedPct);
+    const s = st(usedPct);
+    document.getElementById("sb-pct").textContent = remainPct.toFixed(1) + "%";
+    document.getElementById("sb-pct").style.color = s.col;
+
+    document.querySelectorAll(".nav-item").forEach(b => b.classList.toggle("active", b.dataset.page === state.page));
+    const titles = { traffic: "流量概览", devices: "设备管理", users: "用户管理", settings: "设置" };
+    document.getElementById("tb-title").textContent = titles[state.page];
+    document.getElementById("tb-live").style.display = state.page === "traffic" ? "inline-flex" : "none";
+
+    const tb = document.getElementById("tb-actions");
+    const root = document.getElementById("page-content");
+
+    if (state.page === "traffic") {
+      tb.innerHTML = `<span class="btn tabular">2026 年 12 月（本月）</span><button type="button" class="btn btn-primary" onclick="showToast('已刷新最新流量数据')">刷新</button>`;
+      renderTraffic(root);
+    } else if (state.page === "devices") {
+      tb.innerHTML = `<button type="button" class="btn" onclick="showToast('已刷新设备列表')">刷新</button><button type="button" class="btn btn-primary" onclick="showToast('打开新建设备弹窗')">+ 新建设备</button>`;
+      renderDevices(root);
+    } else if (state.page === "users") {
+      tb.innerHTML = `<button type="button" class="btn" onclick="showToast('已刷新用户列表')">刷新</button><button type="button" class="btn btn-primary" onclick="showToast('打开新建用户弹窗')">+ 新建用户</button>`;
+      renderUsers(root);
+    } else {
+      tb.innerHTML = ``;
+      renderSettings(root);
+    }
+    bindSpotlight();
+  }
+
+  function renderTraffic(root) {
+    const sc = POOLS[state.scenario];
+    const m = sc.main;
+    const usedPct = Math.min(100, (m.used / m.total) * 100);
+    const remainPct = Math.max(0, 100 - usedPct);
+    const remainGB = Math.max(0, m.total - m.used);
+    const s = st(usedPct);
+    const R = 37, C = 2 * Math.PI * R, offset = C * (1 - remainPct / 100);
+    const estDays = m.avgDay > 0 ? remainGB / m.avgDay : 999;
+
+    const retireHtml = state.showRetiring ? `
+      <div class="retire-stack">
+        ${[sc.night, sc.vultr].map(p => {
+          const pct = Math.min(100, (p.used / p.total) * 100);
+          const rem = Math.max(0, p.total - p.used);
+          const ps = st(pct);
+          return `
+            <article class="card retire-card">
+              <div style="display:flex;justify-content:space-between;align-items:center;">
+                <strong style="font-size:12.5px;">${p.label}</strong>
+                <span class="tag retire">到期不再续订</span>
+              </div>
+              <div style="display:flex;justify-content:space-between;align-items:baseline;" class="tabular">
+                <span><strong style="font-size:20px;">${fmt(p.used)}</strong> <span style="font-size:10.5px;color:var(--text-3);">/ ${fmtInt(p.total)}G</span></span>
+                <span class="tag ${ps.cls}">${pct.toFixed(1)}%</span>
+              </div>
+              <div class="bar-track sm"><div class="bar-fill" style="width:${Math.max(pct,1.5)}%;background:${ps.grad};"></div></div>
+              <div style="display:flex;justify-content:space-between;font-size:10.2px;color:var(--text-3);" class="tabular">
+                <span>${p.balance != null ? `余额 ${fmtUSD(p.balance)} · 待扣 ${fmtUSD(p.pending)}` : `剩 ${fmt(rem)}G · 今日 ${fmt(p.today)}G`}</span>
+                <span>剩 ${p.days} 天 (${p.reset})</span>
+              </div>
+            </article>`;
+        }).join("")}
+      </div>` : "";
+
+    const totalU = Math.max(0.01, USERS.reduce((a, u) => a + u.month, 0));
+    const chartRows = DEVICES.slice(0, 6).map(d => ({
+      n: d.name.replace("Windows ", "Win "),
+      v: state.chartPool === "night" ? d.nightM : (state.chartPool === "vultr" ? d.vultrM : d.mainM)
+    })).sort((a, b) => b.v - a.v);
+    const maxV = Math.max(0.1, ...chartRows.map(r => r.v));
+    const barGrad = state.chartPool === "night"
+      ? "linear-gradient(180deg,var(--c-night),rgba(56,189,248,0.45))"
+      : (state.chartPool === "vultr"
+        ? "linear-gradient(180deg,var(--c-vultr),rgba(167,139,250,0.45))"
+        : "linear-gradient(180deg,var(--c-main),rgba(45,212,191,0.45))");
+
+    root.innerHTML = `
+      <div class="hero-grid ${state.showRetiring ? "" : "single-mode"}">
+        <article class="card hero-card">
+          <div class="hero-top">
+            <div>
+              <div style="display:flex;align-items:center;gap:8px;">
+                <span class="hero-title">${m.label}</span>
+                <span class="tag ok">长期主力</span>
+                ${m.throttled ? `<span class="tag danger">已限速</span>` : ""}
+              </div>
+              <div class="hero-sub">官方用量 · 5 分钟自动同步 · 唯一续订保留的核心流量池</div>
+            </div>
+            <span class="tag ${s.cls} tabular">已用 ${usedPct.toFixed(1)}%</span>
+          </div>
+          <div class="hero-mid">
+            <div>
+              <div class="tabular" style="display:flex;align-items:baseline;gap:6px;">
+                <span class="hero-used">${fmt(m.used)}</span>
+                <span style="font-size:14px;font-weight:600;color:var(--text-2);">GB</span>
+                <span style="font-size:13px;color:var(--text-3);">/ ${fmtInt(m.total)} GB</span>
+              </div>
+              <div style="font-size:12px;color:var(--text-2);margin-top:6px;">额度评估：<strong style="color:${s.col}">${m.health}</strong></div>
+            </div>
+            <div class="ring-lg">
+              <svg viewBox="0 0 90 90">
+                <circle class="ring-bg" cx="45" cy="45" r="${R}"/>
+                <circle class="ring-fg" cx="45" cy="45" r="${R}" stroke="${s.col}" stroke-dasharray="${C.toFixed(1)}" stroke-dashoffset="${offset.toFixed(1)}"/>
+              </svg>
+              <div class="ring-center tabular">
+                <span class="ring-pct" style="color:${s.col}">${remainPct.toFixed(1)}%</span>
+                <span class="ring-lbl">剩余可用</span>
+              </div>
+            </div>
+          </div>
+          <div class="bar-track"><div class="bar-fill" style="width:${Math.max(usedPct,1.2)}%;background:${s.grad};"></div></div>
+          <div class="metrics-4 tabular">
+            <div class="metric-box"><span class="metric-k">今日已用</span><span class="metric-v" style="color:var(--accent)">${fmt(m.today)} G</span><span class="metric-note">实时累计</span></div>
+            <div class="metric-box"><span class="metric-k">剩余可用</span><span class="metric-v">${fmt(remainGB)} G</span><span class="metric-note">本月剩余额度</span></div>
+            <div class="metric-box"><span class="metric-k">日均消耗</span><span class="metric-v">${fmt(m.avgDay)} G/天</span><span class="metric-note">安全线 66.1G</span></div>
+            <div class="metric-box"><span class="metric-k">剩余日均可用</span><span class="metric-v">${(remainGB / Math.max(1, m.days)).toFixed(1)} G/天</span><span class="metric-note">${m.days <= 0 ? "今日重置" : "剩 " + m.days + " 天均分"}</span></div>
+          </div>
+          <div class="hero-foot tabular"><span>重置日期：每月 28 日（下次 ${m.reset}）</span><span>倒计时 ${m.days} 天</span></div>
+        </article>
+        ${retireHtml}
+      </div>
+
+      <div class="analytics-grid">
+        <section class="card panel">
+          <div><div class="panel-title">用户本月用量（日本主力）</div><div class="panel-sub">按归属用户实时聚合 · 含今日增量</div></div>
+          <div style="display:flex;flex-direction:column;gap:9px;">
+            ${USERS.map(u => {
+              const sh = Math.min(100, (u.month / totalU) * 100);
+              return `
+                <div style="display:flex;flex-direction:column;gap:4px;" class="tabular">
+                  <div style="display:flex;justify-content:space-between;font-size:12px;">
+                    <span><strong>${u.name}</strong> <span style="font-size:10px;color:var(--text-3);">${u.devs}台 · ${u.online}在线</span></span>
+                    <span><strong>${fmt(u.month)}G</strong> <span style="font-size:10px;color:var(--text-3);">今 ${fmt(u.today)}G</span></span>
+                  </div>
+                  <div class="bar-track sm"><div class="bar-fill" style="width:${Math.max(sh, u.month > 0 ? 3 : 0)}%;background:linear-gradient(90deg,#0d9488,#2dd4bf);"></div></div>
+                </div>`;
+            }).join("")}
+          </div>
+        </section>
+
+        <section class="card panel">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <div><div class="panel-title">设备本月用量分布（Top 6）</div><div class="panel-sub">按单池独立排行，绝不相加</div></div>
+            <div class="seg">
+              <button type="button" class="${state.chartPool==='main'?'active':''}" onclick="state.chartPool='main';render();">主力</button>
+              <button type="button" class="${state.chartPool==='night'?'active':''}" onclick="state.chartPool='night';render();">临时</button>
+              <button type="button" class="${state.chartPool==='vultr'?'active':''}" onclick="state.chartPool='vultr';render();">Vultr</button>
+            </div>
+          </div>
+          <div class="bar-chart tabular">
+            ${chartRows.map(r => `
+              <div class="bc-col">
+                <span style="font-size:9.8px;color:var(--text-2);font-weight:600;">${fmt(r.v)}G</span>
+                <div class="bc-bar-wrap"><div class="bc-bar" style="height:${r.v > 0 ? Math.max(8,(r.v/maxV)*100) : 2}%;background:${barGrad};"></div></div>
+                <span class="bc-name">${r.n}</span>
+              </div>`).join("")}
+          </div>
+        </section>
+      </div>
+    `;
+  }
+
+  function renderDevices(root) {
+    const owners = ["ALL", "xiaowang", "LYG", "RMQ", "ZJQ"];
+    const filtered = DEVICES.filter(d => {
+      if (state.devOwner !== "ALL" && d.owner !== state.devOwner) return false;
+      if (state.devStatus === "ONLINE" && !(d.online && d.enabled)) return false;
+      if (state.devStatus === "DISABLED" && d.enabled) return false;
+      if (state.devSearch && !`${d.name} ${d.owner}`.toLowerCase().includes(state.devSearch.toLowerCase())) return false;
+      return true;
+    });
+    const maxMain = Math.max(0.01, ...DEVICES.map(d => d.mainM));
+    const onlineCnt = DEVICES.filter(d => d.online && d.enabled).length;
+    const sumMain = DEVICES.reduce((a, d) => a + d.mainM, 0);
+
+    root.innerHTML = `
+      <!-- 顶部 3 格迷你总览 -->
+      <div class="kpi-strip tabular">
+        <div class="card kpi-tile">
+          <div><div class="kpi-label">设备总数</div><div class="kpi-val">${DEVICES.length}<span class="kpi-sub">台</span></div></div>
+          <div class="kpi-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg></div>
+        </div>
+        <div class="card kpi-tile">
+          <div><div class="kpi-label">当前在线</div><div class="kpi-val" style="color:var(--online)">${onlineCnt}<span class="kpi-sub">台活跃</span></div></div>
+          <div class="kpi-icon" style="background:var(--online-soft);color:var(--online);"><span class="pulse-dot"></span></div>
+        </div>
+        <div class="card kpi-tile">
+          <div><div class="kpi-label">日本主力本月汇总</div><div class="kpi-val" style="color:var(--accent)">${fmt(sumMain)}<span class="kpi-sub">GB</span></div></div>
+          <div class="kpi-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg></div>
+        </div>
+      </div>
+
+      <!-- 搜索与筛选工具栏 -->
+      <div class="filter-bar">
+        <div class="filter-left">
+          <div class="search-wrap">
+            <svg class="search-ico" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+            <input class="search-input" placeholder="搜索设备名或归属…" value="${state.devSearch}" oninput="state.devSearch=this.value;renderDevices(document.getElementById('page-content'));bindSpotlight();">
+          </div>
+          ${owners.map(o => `<button type="button" class="pill ${state.devOwner===o?'active':''}" onclick="state.devOwner='${o}';render();">${o==='ALL'?'全部用户':o}</button>`).join("")}
+        </div>
+        <div class="seg">
+          <button type="button" class="${state.devStatus==='ALL'?'active':''}" onclick="state.devStatus='ALL';render();">全部</button>
+          <button type="button" class="${state.devStatus==='ONLINE'?'active':''}" onclick="state.devStatus='ONLINE';render();">仅在线</button>
+          <button type="button" class="${state.devStatus==='DISABLED'?'active':''}" onclick="state.devStatus='DISABLED';render();">已停用</button>
+        </div>
+      </div>
+
+      <!-- 设备高质感卡片网格 -->
+      <div class="dev-grid">
+        ${filtered.map(d => {
+          const share = Math.min(100, (d.mainM / maxMain) * 100);
+          return `
+            <article class="card dev-card ${d.enabled ? "" : "is-disabled"}">
+              <div class="dev-head">
+                <div class="dev-title-row">
+                  <span class="dev-name">${d.name}</span>
+                  <span class="tag retire">${d.owner}</span>
+                  ${!d.withHome ? `<span class="tag warn">无家宽</span>` : ""}
+                  ${!d.enabled ? `<span class="tag danger">已停用</span>` : ""}
+                </div>
+                <span class="dev-status ${d.online && d.enabled ? "on" : ""} tabular">
+                  <span class="${d.online && d.enabled ? "dot-on" : "dot-off"}"></span>${d.online && d.enabled ? "在线 · " : ""}${d.last}
+                </span>
+              </div>
+
+              <div class="dev-main-kpi tabular">
+                <div>
+                  <span class="dev-big">${fmt(d.mainM)}</span>
+                  <span style="font-size:11px;font-weight:600;color:var(--text-2);margin-left:3px;">GB</span>
+                  <span class="dev-sub-meta" style="margin-left:6px;">日本主力本月</span>
+                </div>
+                <span class="dev-sub-meta">今日 <strong style="color:var(--accent);">${fmt(d.mainT)}G</strong> · ↑${fmt(d.up)} / ↓${fmt(d.down)}</span>
+              </div>
+
+              <div class="bar-track sm"><div class="bar-fill" style="width:${d.mainM > 0 ? Math.max(share, 3) : 0}%;background:linear-gradient(90deg,#0d9488,#2dd4bf);"></div></div>
+
+              ${state.showRetiring ? `
+                <div class="dev-retire-box tabular">
+                  <span style="display:inline-flex;align-items:center;gap:5px;"><span class="tag retire" style="padding:1px 5px;font-size:9px;">到期</span>临时 ${fmt(d.nightM)}G · 店内 Vultr ${fmt(d.vultrM)}G</span>
+                  <span style="color:var(--text-3);font-size:9.8px;">不与主力相加</span>
+                </div>` : ""}
+
+              <div class="dev-actions">
+                <div style="display:flex;gap:5px;">
+                  <button type="button" class="btn btn-sm btn-soft" onclick="showToast('已复制「${d.name}」的订阅链接')">复制订阅</button>
+                  <button type="button" class="btn btn-sm" onclick="showToast('打开改名弹窗：${d.name}')">改名</button>
+                </div>
+                <div style="display:flex;gap:4px;">
+                  <button type="button" class="btn btn-sm" onclick="showToast('下载 ${d.name} 的 Clash YAML')">YAML</button>
+                  <button type="button" class="btn btn-sm" onclick="showToast('调整「${d.name}」的归属用户')">归属</button>
+                  <button type="button" class="btn btn-sm btn-danger-soft" onclick="showToast('重置订阅 / 停用 / 删除（需二次确认）')">更多</button>
+                </div>
+              </div>
+            </article>`;
+        }).join("")}
+      </div>
+    `;
+  }
+
+  function renderUsers(root) {
+    const totalMonth = Math.max(0.01, USERS.reduce((a, u) => a + u.month, 0));
+    const activeCnt = USERS.filter(u => u.enabled).length;
+    const mustPwCnt = USERS.filter(u => u.mustChange).length;
+    const list = USERS.filter(u => !state.userSearch || u.name.toLowerCase().includes(state.userSearch.toLowerCase()));
+
+    root.innerHTML = `
+      <div class="kpi-strip tabular">
+        <div class="card kpi-tile">
+          <div><div class="kpi-label">账号总数</div><div class="kpi-val">${USERS.length}<span class="kpi-sub">人</span></div></div>
+          <div class="kpi-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg></div>
+        </div>
+        <div class="card kpi-tile">
+          <div><div class="kpi-label">正常 / 已停用</div><div class="kpi-val" style="color:var(--online)">${activeCnt}<span class="kpi-sub">/ ${USERS.length - activeCnt} 停用</span></div></div>
+          <div class="kpi-icon" style="background:var(--online-soft);color:var(--online);"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m9 12 2 2 4-4"/><circle cx="12" cy="12" r="10"/></svg></div>
+        </div>
+        <div class="card kpi-tile">
+          <div><div class="kpi-label">待首次改密</div><div class="kpi-val" style="color:${mustPwCnt > 0 ? "var(--warn)" : "var(--text)"}">${mustPwCnt}<span class="kpi-sub">人</span></div></div>
+          <div class="kpi-icon" style="background:var(--warn-soft);color:var(--warn);"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></div>
+        </div>
+      </div>
+
+      <div class="filter-bar">
+        <div class="search-wrap">
+          <svg class="search-ico" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+          <input class="search-input" placeholder="搜索用户名…" value="${state.userSearch}" oninput="state.userSearch=this.value;renderUsers(document.getElementById('page-content'));bindSpotlight();">
+        </div>
+        <span style="font-size:11.5px;color:var(--text-3);">停用或删除账号将同步更新节点凭证（需二次确认）</span>
+      </div>
+
+      <div class="user-card-list">
+        ${list.map(u => {
+          const share = Math.min(100, (u.month / totalMonth) * 100);
+          return `
+            <article class="card user-row-card ${u.enabled ? "" : "is-disabled"}">
+              <div class="u-ident">
+                <div class="avatar">${u.name[0].toUpperCase()}</div>
+                <div>
+                  <div style="display:flex;align-items:center;gap:6px;">
+                    <span class="u-name">${u.name}</span>
+                    ${u.isSelf ? `<span class="tag retire">当前登录</span>` : ""}
+                  </div>
+                  <div class="u-badges">
+                    <span class="tag ${u.role==='管理员'?'ok':'retire'}">${u.role}</span>
+                    <span class="tag ${u.enabled?'on':'danger'}">${u.enabled?'正常':'已停用'}</span>
+                    ${u.mustChange ? `<span class="tag warn">待改密</span>` : ""}
+                  </div>
+                </div>
+              </div>
+
+              <div class="u-share tabular">
+                <div class="u-share-top">
+                  <span style="color:var(--text-2);">日本主力本月 <strong>${fmt(u.month)} GB</strong></span>
+                  <span style="color:var(--text-3);font-size:10.5px;">占 ${share.toFixed(1)}% · 今日 ${fmt(u.today)}G</span>
+                </div>
+                <div class="bar-track sm"><div class="bar-fill" style="width:${u.month > 0 ? Math.max(share, 3) : 0}%;background:linear-gradient(90deg,#0d9488,#2dd4bf);"></div></div>
+              </div>
+
+              <div class="u-dev-stat tabular">
+                <div class="u-dev-big">${u.devs} 台设备</div>
+                <div class="u-dev-sub">${u.online > 0 ? `${u.online} 台在线` : "当前无在线"}</div>
+              </div>
+
+              <div class="u-actions">
+                <button type="button" class="btn btn-sm btn-soft" onclick="showToast('为 ${u.name} 新建设备')">+ 设备</button>
+                <button type="button" class="btn btn-sm" onclick="showToast('重置 ${u.name} 的密码（二次确认）')">重置密码</button>
+                <button type="button" class="btn btn-sm ${u.enabled ? 'btn-danger-soft' : 'btn-soft'}" ${u.isSelf ? 'disabled' : ''} onclick="showToast('${u.enabled?'停用':'启用'} ${u.name}')">${u.enabled ? '停用' : '启用'}</button>
+                <button type="button" class="btn btn-sm btn-danger-soft" ${u.isSelf ? 'disabled' : ''} onclick="showToast('删除 ${u.name}（不可恢复，需二次确认）')">删除</button>
+              </div>
+            </article>`;
+        }).join("")}
+      </div>
+    `;
+  }
+
+  function renderSettings(root) {
+    root.innerHTML = `
+      <div class="settings-group">
+        <div class="settings-row">
+          <div><div>显示即将到期节点（临时节点 / 店内 Vultr）</div><div class="settings-sub">到期停用后可关闭，流量概览与设备页将自动进入「日本主力专注模式」</div></div>
+          <button type="button" class="toggle-chip ${state.showRetiring ? 'active' : ''}" onclick="document.getElementById('btn-toggle-retire').click();">${state.showRetiring ? '已开启' : '已关闭'}</button>
+        </div>
+        <div class="settings-row">
+          <div><div>菜单栏显示样式</div><div class="settings-sub">正常绿色剩余%，≥80% 琥珀色，≥95% 红色</div></div>
+          <span class="tag ok">图标 + 剩余% / 仅图标 / 双行</span>
+        </div>
+        <div class="settings-row">
+          <div><div>外观模式</div><div class="settings-sub">同步控制主窗口与右上角菜单栏弹出面板</div></div>
+          <span class="tag retire">${document.documentElement.getAttribute("data-theme")==="dark"?"深色":"浅色"}</span>
+        </div>
+        <div class="settings-row">
+          <div><div>开机自动启动</div><div class="settings-sub">登录 macOS 后自动常驻右上角菜单栏</div></div>
+          <span class="tag on">SMAppService 原生支持</span>
+        </div>
+      </div>
+    `;
+  }
+
+  document.querySelectorAll(".nav-item").forEach(btn => btn.addEventListener("click", () => {
+    state.page = btn.dataset.page; render();
+  }));
+  document.getElementById("btn-toggle-retire").addEventListener("click", e => {
+    state.showRetiring = !state.showRetiring;
+    e.currentTarget.classList.toggle("active", state.showRetiring);
+    e.currentTarget.textContent = state.showRetiring ? "显示即将到期节点" : "仅看日本主力";
+    render();
+  });
+  document.querySelectorAll("[data-scenario]").forEach(b => b.addEventListener("click", () => {
+    document.querySelectorAll("[data-scenario]").forEach(x => x.classList.remove("active"));
+    b.classList.add("active"); state.scenario = b.dataset.scenario; render();
+  }));
+  document.querySelectorAll("[data-theme-btn]").forEach(b => b.addEventListener("click", () => {
+    document.querySelectorAll("[data-theme-btn]").forEach(x => x.classList.remove("active"));
+    b.classList.add("active"); document.documentElement.setAttribute("data-theme", b.dataset.themeBtn);
+    if (state.page === "settings") render();
+  }));
+
+  render();
+</script>
+</body>
+</html>

@@ -13,6 +13,8 @@ DerivedData/
 NodeStats/build/
 build/
 *.ipa
+*.ipa.zip
+*.dmg
 *.xcarchive
 *.dSYM.zip
 *.dSYM

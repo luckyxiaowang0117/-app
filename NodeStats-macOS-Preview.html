@@ -1,0 +1,831 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>节点流量统计 — macOS 主窗口 + 菜单栏双形态预览</title>
+<style>
+  :root {
+    --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Helvetica Neue", Arial, sans-serif;
+
+    /* Dark Theme (Default) */
+    --menubar-bg: rgba(16, 20, 27, 0.74);
+    --menubar-border: rgba(255, 255, 255, 0.10);
+    --menubar-text: #f1f5f9;
+    --menubar-active: rgba(255, 255, 255, 0.16);
+
+    --win-bg: rgba(13, 18, 25, 0.90);
+    --sidebar-bg: rgba(18, 24, 33, 0.65);
+    --card-bg: rgba(255, 255, 255, 0.045);
+    --card-hover: rgba(255, 255, 255, 0.072);
+    --subtle-bg: rgba(255, 255, 255, 0.055);
+    --border: rgba(255, 255, 255, 0.09);
+    --border-strong: rgba(255, 255, 255, 0.15);
+    --shadow-win: 0 32px 84px rgba(0, 0, 0, 0.58), 0 0 0 0.5px rgba(255, 255, 255, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    --shadow-pop: 0 24px 60px rgba(0, 0, 0, 0.62), 0 0 0 0.5px rgba(255, 255, 255, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.10);
+
+    --text: #f1f5f9;
+    --text-2: #9fb0c4;
+    --text-3: #6e8096;
+
+    --track: rgba(255, 255, 255, 0.09);
+    --accent: #2dd4bf;
+    --accent-soft: rgba(45, 212, 191, 0.14);
+    --accent-text: #042f2e;
+    --bar-ok: linear-gradient(90deg, #0d9488 0%, #2dd4bf 100%);
+    --bar-warn: linear-gradient(90deg, #d97706 0%, #f59e0b 100%);
+    --bar-danger: linear-gradient(90deg, #dc2626 0%, #ef4444 100%);
+    --warn: #f59e0b;
+    --warn-soft: rgba(245, 158, 11, 0.16);
+    --danger: #ef4444;
+    --danger-soft: rgba(239, 68, 68, 0.16);
+    --online: #22c55e;
+    --online-soft: rgba(34, 197, 94, 0.15);
+
+    --wallpaper:
+      radial-gradient(circle at 72% 16%, rgba(45, 212, 191, 0.22), transparent 44%),
+      radial-gradient(circle at 18% 72%, rgba(56, 189, 248, 0.15), transparent 46%),
+      radial-gradient(circle at 84% 86%, rgba(15, 118, 110, 0.20), transparent 44%),
+      linear-gradient(145deg, #070b11 0%, #0d1520 50%, #06090e 100%);
+  }
+
+  [data-theme="light"] {
+    --menubar-bg: rgba(245, 247, 250, 0.80);
+    --menubar-border: rgba(15, 23, 42, 0.10);
+    --menubar-text: #0f172a;
+    --menubar-active: rgba(15, 23, 42, 0.10);
+
+    --win-bg: rgba(248, 250, 252, 0.92);
+    --sidebar-bg: rgba(235, 240, 246, 0.78);
+    --card-bg: rgba(255, 255, 255, 0.92);
+    --card-hover: #ffffff;
+    --subtle-bg: rgba(15, 23, 42, 0.048);
+    --border: rgba(15, 23, 42, 0.085);
+    --border-strong: rgba(15, 23, 42, 0.14);
+    --shadow-win: 0 28px 72px rgba(15, 23, 42, 0.18), 0 0 0 0.5px rgba(15, 23, 42, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.95);
+    --shadow-pop: 0 22px 54px rgba(15, 23, 42, 0.20), 0 0 0 0.5px rgba(15, 23, 42, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.95);
+
+    --text: #0f172a;
+    --text-2: #475569;
+    --text-3: #64748b;
+
+    --track: rgba(15, 23, 42, 0.085);
+    --accent: #0f766e;
+    --accent-soft: rgba(15, 118, 110, 0.10);
+    --accent-text: #ffffff;
+    --bar-ok: linear-gradient(90deg, #0f766e 0%, #14b8a6 100%);
+    --bar-warn: linear-gradient(90deg, #b45309 0%, #f59e0b 100%);
+    --bar-danger: linear-gradient(90deg, #b91c1c 0%, #ef4444 100%);
+    --warn: #b45309;
+    --warn-soft: rgba(217, 119, 6, 0.12);
+    --danger: #dc2626;
+    --danger-soft: rgba(220, 38, 38, 0.11);
+    --online: #16a34a;
+    --online-soft: rgba(22, 163, 74, 0.12);
+
+    --wallpaper:
+      radial-gradient(circle at 72% 16%, rgba(20, 184, 166, 0.22), transparent 46%),
+      radial-gradient(circle at 18% 72%, rgba(56, 189, 248, 0.18), transparent 48%),
+      radial-gradient(circle at 82% 86%, rgba(148, 163, 184, 0.22), transparent 46%),
+      linear-gradient(145deg, #e5ecf4 0%, #dbe4ef 50%, #e9eef5 100%);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: var(--font-sans);
+    background: var(--wallpaper);
+    background-attachment: fixed;
+    color: var(--text);
+    min-height: 100vh;
+    overflow-x: hidden;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .tabular { font-variant-numeric: tabular-nums; }
+
+  /* ===== Top macOS Menu Bar ===== */
+  .menubar {
+    position: sticky; top: 0; z-index: 50;
+    height: 30px; padding: 0 14px;
+    background: var(--menubar-bg);
+    border-bottom: 1px solid var(--menubar-border);
+    backdrop-filter: blur(26px) saturate(180%);
+    -webkit-backdrop-filter: blur(26px) saturate(180%);
+    display: flex; align-items: center; justify-content: space-between;
+    font-size: 12.5px; color: var(--menubar-text); user-select: none;
+  }
+  .mb-left, .mb-right { display: flex; align-items: center; gap: 13px; }
+  .mb-right { gap: 9px; }
+  .mb-item { opacity: 0.92; white-space: nowrap; }
+  .mb-item.bold { font-weight: 650; }
+
+  .mb-status-btn {
+    display: inline-flex; align-items: center; gap: 5px;
+    height: 22px; padding: 0 8px; border-radius: 5px;
+    border: none; background: transparent; color: var(--menubar-text);
+    font: inherit; font-size: 12px; font-weight: 600; cursor: pointer;
+    transition: background 120ms ease;
+  }
+  .mb-status-btn:hover, .mb-status-btn.active { background: var(--menubar-active); }
+  .mb-dual { display: flex; flex-direction: column; line-height: 1.02; font-size: 9px; text-align: right; }
+  .mb-dual span:last-child { color: var(--accent); }
+
+  /* ===== Demo Controls Bar ===== */
+  .desktop {
+    position: relative;
+    max-width: 1360px;
+    margin: 0 auto;
+    padding: 18px 24px 96px;
+  }
+
+  .demo-bar {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+    padding: 10px 14px; border-radius: 13px;
+    background: var(--win-bg); border: 1px solid var(--border);
+    backdrop-filter: blur(20px); margin-bottom: 20px;
+    font-size: 12px;
+  }
+  .demo-bar-left { display: flex; align-items: center; gap: 10px; color: var(--text-2); }
+  .demo-bar-title { font-weight: 650; color: var(--text); }
+  .demo-controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+  .seg {
+    display: inline-flex; padding: 2.5px; border-radius: 9px;
+    background: var(--subtle-bg); border: 1px solid var(--border);
+  }
+  .seg button {
+    border: none; background: transparent; color: var(--text-2);
+    font: inherit; font-size: 11.5px; font-weight: 500;
+    padding: 4.5px 9.5px; border-radius: 6.5px; cursor: pointer;
+    transition: all 140ms ease; white-space: nowrap;
+  }
+  .seg button:hover { color: var(--text); }
+  .seg button.active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+
+  /* ===== Main macOS App Window ===== */
+  .mac-window {
+    width: 100%;
+    max-width: 1020px;
+    min-height: 600px;
+    border-radius: 18px;
+    background: var(--win-bg);
+    backdrop-filter: blur(34px) saturate(160%);
+    -webkit-backdrop-filter: blur(34px) saturate(160%);
+    border: 1px solid var(--border);
+    box-shadow: var(--shadow-win);
+    display: grid;
+    grid-template-columns: 214px 1fr;
+    overflow: hidden;
+    transition: opacity 200ms ease, transform 200ms cubic-bezier(0.2, 0, 0, 1);
+  }
+  .mac-window.minimized {
+    opacity: 0;
+    transform: translateY(18px) scale(0.97);
+    pointer-events: none;
+  }
+
+  /* Sidebar */
+  .sidebar {
+    background: var(--sidebar-bg);
+    border-right: 1px solid var(--border);
+    display: flex; flex-direction: column;
+    padding: 14px 12px 12px;
+  }
+  .traffic-lights {
+    display: flex; align-items: center; gap: 7px;
+    padding: 0 4px 16px;
+  }
+  .tl { width: 12px; height: 12px; border-radius: 50%; cursor: pointer; border: 0.5px solid rgba(0,0,0,0.18); }
+  .tl.red { background: #ff5f57; }
+  .tl.yellow { background: #febc2e; }
+  .tl.green { background: #28c840; }
+
+  .sb-brand {
+    display: flex; align-items: center; gap: 9px;
+    padding: 0 6px 14px; margin-bottom: 10px;
+    border-bottom: 1px solid var(--border);
+  }
+  .sb-logo {
+    width: 30px; height: 30px; border-radius: 8px;
+    background: var(--accent-soft); color: var(--accent);
+    display: flex; align-items: center; justify-content: center;
+    flex-shrink: 0;
+  }
+  .sb-app-name { font-size: 13.5px; font-weight: 700; letter-spacing: -0.015em; }
+  .sb-app-sub { font-size: 10.5px; color: var(--text-3); margin-top: 1px; }
+
+  .sb-nav { display: flex; flex-direction: column; gap: 3px; flex: 1; }
+  .sb-item {
+    border: none; background: transparent; color: var(--text-2);
+    font: inherit; font-size: 13px; font-weight: 500;
+    padding: 8px 10px; border-radius: 9px;
+    display: flex; align-items: center; gap: 9px;
+    cursor: pointer; text-align: left;
+    transition: all 130ms ease;
+  }
+  .sb-item:hover { background: var(--subtle-bg); color: var(--text); }
+  .sb-item.active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+  .sb-count {
+    margin-left: auto; font-size: 10.5px; padding: 1px 6px;
+    border-radius: 999px; background: var(--subtle-bg); color: var(--text-3);
+  }
+  .sb-item.active .sb-count { background: rgba(45, 212, 191, 0.16); color: var(--accent); }
+
+  .sb-foot {
+    margin-top: auto; padding-top: 10px; border-top: 1px solid var(--border);
+    display: flex; align-items: center; gap: 8px; padding-left: 4px;
+  }
+  .avatar {
+    width: 28px; height: 28px; border-radius: 50%;
+    background: var(--accent-soft); color: var(--accent);
+    font-size: 11.5px; font-weight: 700;
+    display: flex; align-items: center; justify-content: center;
+    flex-shrink: 0;
+  }
+  .sb-user-name { font-size: 12.5px; font-weight: 600; }
+  .sb-user-role { font-size: 10px; color: var(--text-3); }
+
+  /* Main Content Area */
+  .win-main { display: flex; flex-direction: column; min-width: 0; }
+  .win-toolbar {
+    height: 54px; padding: 0 22px;
+    border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  }
+  .win-title { font-size: 16px; font-weight: 700; letter-spacing: -0.02em; }
+  .win-tb-actions { display: flex; align-items: center; gap: 8px; }
+  .tb-btn {
+    border: 1px solid var(--border); background: var(--card-bg); color: var(--text);
+    font: inherit; font-size: 12px; font-weight: 500;
+    padding: 5.5px 11px; border-radius: 8px; cursor: pointer;
+    display: inline-flex; align-items: center; gap: 5px;
+    transition: all 130ms ease;
+  }
+  .tb-btn:hover { border-color: var(--border-strong); background: var(--card-hover); }
+  .tb-btn.primary { background: var(--accent); color: var(--accent-text); border-color: transparent; font-weight: 600; }
+
+  .win-body {
+    padding: 20px 22px 24px;
+    flex: 1; overflow-y: auto;
+    display: flex; flex-direction: column; gap: 16px;
+  }
+
+  /* Pool Grid */
+  .pool-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 14px;
+  }
+  .card {
+    padding: 16px;
+    border-radius: 14px;
+    background: var(--card-bg);
+    border: 1px solid var(--border);
+    display: flex; flex-direction: column; gap: 10px;
+    transition: border-color 140ms ease, background 140ms ease;
+  }
+  .card:hover { background: var(--card-hover); border-color: var(--border-strong); }
+
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .badge {
+    font-size: 10.5px; font-weight: 600; padding: 2px 7px; border-radius: 999px; white-space: nowrap;
+  }
+  .badge.is-ok { background: var(--accent-soft); color: var(--accent); }
+  .badge.is-warn { background: var(--warn-soft); color: var(--warn); }
+  .badge.is-danger { background: var(--danger-soft); color: var(--danger); }
+  .badge.is-muted { background: var(--subtle-bg); color: var(--text-2); }
+
+  .kpi-num { font-size: 26px; font-weight: 700; letter-spacing: -0.03em; line-height: 1.05; }
+  .kpi-unit { font-size: 12px; font-weight: 600; color: var(--text-2); }
+  .kpi-sub { font-size: 11px; color: var(--text-3); }
+
+  .track { width: 100%; height: 7px; border-radius: 999px; background: var(--track); overflow: hidden; }
+  .track.sm { height: 5.5px; }
+  .fill { height: 100%; border-radius: 999px; background: var(--bar-ok); transition: width 360ms ease; }
+  .fill.is-warn { background: var(--bar-warn); }
+  .fill.is-danger { background: var(--bar-danger); }
+
+  /* Summary Row */
+  .summary-strip {
+    display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 14px;
+  }
+  .mini-kpi { padding: 13px 16px; border-radius: 13px; background: var(--card-bg); border: 1px solid var(--border); }
+  .mini-label { font-size: 11.5px; color: var(--text-3); margin-bottom: 4px; }
+  .mini-val { font-size: 20px; font-weight: 700; letter-spacing: -0.02em; }
+
+  /* Device Grid */
+  .dev-grid {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px;
+  }
+  .live-dot { width: 6.5px; height: 6.5px; border-radius: 50%; background: var(--online); box-shadow: 0 0 0 2.5px var(--online-soft); flex-shrink: 0; }
+  .off-dot { width: 6.5px; height: 6.5px; border-radius: 50%; background: var(--text-3); opacity: 0.55; flex-shrink: 0; }
+  .dev-lines {
+    background: var(--subtle-bg); border-radius: 9px; padding: 8px 10px;
+    display: flex; flex-direction: column; gap: 4px; font-size: 11.5px; color: var(--text-2);
+  }
+  .dev-line { display: flex; justify-content: space-between; }
+
+  /* Users Table */
+  .table-card { border-radius: 14px; background: var(--card-bg); border: 1px solid var(--border); overflow: hidden; }
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  th {
+    text-align: left; padding: 10px 14px; font-size: 11px; font-weight: 600;
+    color: var(--text-3); border-bottom: 1px solid var(--border); background: var(--subtle-bg);
+  }
+  td { padding: 11px 14px; border-bottom: 1px solid var(--border); }
+  tr:last-child td { border-bottom: none; }
+
+  /* Settings List */
+  .settings-group {
+    border-radius: 14px; background: var(--card-bg); border: 1px solid var(--border); overflow: hidden;
+  }
+  .settings-row {
+    padding: 13px 16px; display: flex; align-items: center; justify-content: space-between; gap: 16px;
+    border-bottom: 1px solid var(--border); font-size: 13px;
+  }
+  .settings-row:last-child { border-bottom: none; }
+  .settings-sub { font-size: 11px; color: var(--text-3); margin-top: 2px; }
+
+  /* ===== Floating Menu Bar Popover ===== */
+  .popover-wrap {
+    position: fixed;
+    top: 32px;
+    right: 22px;
+    z-index: 60;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    transition: opacity 160ms ease, transform 160ms cubic-bezier(0.2, 0, 0, 1);
+  }
+  .popover-wrap.hidden {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.97);
+    pointer-events: none;
+  }
+  .pop-arrow {
+    width: 14px; height: 7px; margin-right: 174px; overflow: hidden; position: relative;
+  }
+  .pop-arrow::before {
+    content: ""; position: absolute; width: 11px; height: 11px;
+    background: var(--win-bg); border-left: 1px solid var(--border); border-top: 1px solid var(--border);
+    transform: rotate(45deg); top: 3px; left: 1px;
+  }
+  .popover {
+    width: 344px; border-radius: 15px;
+    background: var(--win-bg);
+    backdrop-filter: blur(38px) saturate(180%);
+    -webkit-backdrop-filter: blur(38px) saturate(180%);
+    border: 1px solid var(--border);
+    box-shadow: var(--shadow-pop);
+    overflow: hidden;
+  }
+  .pop-head {
+    padding: 12px 14px 9px; display: flex; align-items: center; justify-content: space-between;
+  }
+  .pop-body { padding: 0 12px 12px; display: flex; flex-direction: column; gap: 8px; }
+  .pop-pool {
+    padding: 9px 11px; border-radius: 11px; background: var(--card-bg); border: 1px solid var(--border);
+    display: flex; flex-direction: column; gap: 5px;
+  }
+  .pop-foot {
+    padding: 9px 12px; border-top: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  }
+
+  /* ===== macOS Dock Hint ===== */
+  .dock-wrap {
+    position: fixed; bottom: 12px; left: 50%; transform: translateX(-50%); z-index: 30;
+    padding: 7px 12px; border-radius: 20px;
+    background: var(--menubar-bg); border: 1px solid var(--menubar-border);
+    backdrop-filter: blur(26px); display: flex; align-items: center; gap: 10px;
+  }
+  .dock-icon {
+    width: 44px; height: 44px; border-radius: 12px; border: none;
+    background: var(--subtle-bg); cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    transition: transform 150ms cubic-bezier(0.2, 0, 0, 1);
+    position: relative;
+  }
+  .dock-icon:hover { transform: translateY(-4px) scale(1.06); }
+  .dock-icon.is-app {
+    background: linear-gradient(145deg, #0b1118, #132530);
+    border: 1px solid rgba(45, 212, 191, 0.35);
+    color: #2dd4bf;
+  }
+  .dock-dot {
+    position: absolute; bottom: -5px; width: 4px; height: 4px; border-radius: 50%; background: var(--text);
+  }
+
+  @media (max-width: 960px) {
+    .mac-window { grid-template-columns: 1fr; }
+    .pool-grid, .summary-strip, .dev-grid { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+
+  <!-- 顶部 macOS 菜单栏 -->
+  <header class="menubar">
+    <div class="mb-left">
+      <span style="font-size:15px;"></span>
+      <span class="mb-item bold">节点流量统计</span>
+      <span class="mb-item">显示</span>
+      <span class="mb-item">窗口</span>
+      <span class="mb-item">帮助</span>
+    </div>
+    <div class="mb-right">
+      <!-- NodeStats 菜单栏常驻按钮 -->
+      <button type="button" class="mb-status-btn" id="mb-trigger" title="点击展开 / 收起菜单栏快捷面板"></button>
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><circle cx="12" cy="20" r="1"/></svg>
+      <span class="mb-item tabular">12月28日 周一 17:45</span>
+    </div>
+  </header>
+
+  <main class="desktop">
+    <!-- 预览控制台 -->
+    <div class="demo-bar">
+      <div class="demo-bar-left">
+        <span class="demo-bar-title">双形态交互预览</span>
+        <span>可直接点击右上角菜单栏图标、左侧边栏、红黄绿窗口灯、下方 Dock 图标体验联动</span>
+      </div>
+      <div class="demo-controls">
+        <div class="seg" role="group" aria-label="菜单栏样式">
+          <button type="button" class="active" data-mb-style="icon-num">图标+剩余%</button>
+          <button type="button" data-mb-style="icon">仅图标</button>
+          <button type="button" data-mb-style="dual">双行</button>
+        </div>
+        <div class="seg" role="group" aria-label="用量状态">
+          <button type="button" class="active" data-scenario="normal">正常</button>
+          <button type="button" data-scenario="warning">预警</button>
+          <button type="button" data-scenario="danger">告急</button>
+        </div>
+        <div class="seg" role="group" aria-label="外观">
+          <button type="button" class="active" data-theme-btn="dark">深色</button>
+          <button type="button" data-theme-btn="light">浅色</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 完整 macOS 主窗口 -->
+    <section class="mac-window" id="mac-window">
+      <aside class="sidebar">
+        <div class="traffic-lights">
+          <span class="tl red" title="隐藏主窗口（菜单栏继续常驻）" id="tl-close"></span>
+          <span class="tl yellow" title="最小化到 Dock" id="tl-min"></span>
+          <span class="tl green" title="缩放"></span>
+        </div>
+
+        <div class="sb-brand">
+          <div class="sb-logo">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
+          </div>
+          <div>
+            <div class="sb-app-name">节点流量统计</div>
+            <div class="sb-app-sub">macOS 客户端</div>
+          </div>
+        </div>
+
+        <nav class="sb-nav">
+          <button type="button" class="sb-item active" data-page="traffic">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><line x1="12" x2="12" y1="20" y2="10"/><line x1="18" x2="18" y1="20" y2="4"/><line x1="6" x2="6" y1="20" y2="16"/></svg>
+            流量概览
+          </button>
+          <button type="button" class="sb-item" data-page="devices">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
+            设备管理
+            <span class="sb-count tabular">15</span>
+          </button>
+          <button type="button" class="sb-item" data-page="users">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/></svg>
+            用户管理
+            <span class="sb-count tabular">4</span>
+          </button>
+          <button type="button" class="sb-item" data-page="settings">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+            设置
+          </button>
+        </nav>
+
+        <div class="sb-foot">
+          <div class="avatar">X</div>
+          <div>
+            <div class="sb-user-name">xiaowang</div>
+            <div class="sb-user-role">管理员 · 在线</div>
+          </div>
+        </div>
+      </aside>
+
+      <div class="win-main">
+        <div class="win-toolbar">
+          <h1 class="win-title" id="win-title">流量概览</h1>
+          <div class="win-tb-actions">
+            <span class="tb-btn tabular">2026 年 12 月（本月）</span>
+            <button type="button" class="tb-btn" id="btn-toggle-pop">菜单栏面板</button>
+            <button type="button" class="tb-btn primary">刷新</button>
+          </div>
+        </div>
+        <div class="win-body" id="win-body"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- 右上角菜单栏弹出面板（点击菜单栏图标开关） -->
+  <aside class="popover-wrap hidden" id="popover-wrap">
+    <div class="pop-arrow"></div>
+    <div class="popover">
+      <div class="pop-head">
+        <div>
+          <div style="font-size:13px;font-weight:700;">节点流量统计</div>
+          <div style="font-size:10px;color:var(--text-3);">快捷面板 · 5 分钟自动同步</div>
+        </div>
+        <button type="button" class="tb-btn" style="padding:4px 8px;font-size:11px;" id="pop-refresh">刷新</button>
+      </div>
+      <div class="pop-body" id="pop-body"></div>
+      <div class="pop-foot">
+        <button type="button" class="tb-btn primary" style="padding:4.5px 10px;font-size:11.5px;" id="pop-open-main">打开主窗口</button>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <span class="tabular" style="font-size:10.5px;color:var(--text-3);">在线 <span id="pop-online">4/15</span></span>
+          <button type="button" class="tb-btn" style="padding:4.5px 9px;font-size:11.5px;" id="pop-close">收起</button>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- 底部 Dock -->
+  <div class="dock-wrap">
+    <button type="button" class="dock-icon" title="Finder" style="color:var(--text-3);font-size:11px;">⌘</button>
+    <button type="button" class="dock-icon is-app" id="dock-app" title="点击显示 / 恢复主窗口">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
+      <span class="dock-dot"></span>
+    </button>
+    <button type="button" class="dock-icon" title="Safari" style="color:var(--text-3);font-size:11px;">S</button>
+  </div>
+
+<script>
+  const PULSE = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>`;
+
+  const SCENARIOS = {
+    normal: {
+      online: 4, totalDevices: 15,
+      pools: [
+        { key: "main", label: "日本主力 666（110档）", short: "日本主力", used: 4.53, total: 2048, today: 1.20, days: 31, reset: "1月28日", source: "官方用量 · 5分钟同步" },
+        { key: "night", label: "临时节点 666", short: "临时节点", used: 23.15, total: 1024, today: 4.82, days: 29, reset: "1月26日", source: "官方用量 · 5分钟同步" },
+        { key: "vultr", label: "店内 Vultr", short: "店内 Vultr", used: 148.62, total: 2048, today: 18.25, days: 20, reset: "1月17日", balance: -42.30, pending: 6.18 }
+      ]
+    },
+    warning: {
+      online: 7, totalDevices: 15,
+      pools: [
+        { key: "main", label: "日本主力 666（110档）", short: "日本主力", used: 1720.32, total: 2048, today: 46.80, days: 6, reset: "1月28日", source: "官方用量 · 5分钟同步" },
+        { key: "night", label: "临时节点 666", short: "临时节点", used: 862.40, total: 1024, today: 21.15, days: 4, reset: "1月26日", source: "官方用量 · 5分钟同步" },
+        { key: "vultr", label: "店内 Vultr", short: "店内 Vultr", used: 1120.00, total: 2048, today: 24.50, days: 12, reset: "1月17日", balance: -18.50, pending: 11.40 }
+      ]
+    },
+    danger: {
+      online: 4, totalDevices: 15,
+      pools: [
+        { key: "main", label: "日本主力 666（110档）", short: "日本主力", used: 1978.40, total: 2048, today: 58.90, days: 2, reset: "1月28日", source: "官方用量 · 5分钟同步", throttled: true },
+        { key: "night", label: "临时节点 666", short: "临时节点", used: 990.12, total: 1024, today: 31.20, days: 1, reset: "1月26日", source: "官方用量 · 5分钟同步" },
+        { key: "vultr", label: "店内 Vultr", short: "店内 Vultr", used: 1785.60, total: 2048, today: 42.10, days: 5, reset: "1月17日", balance: -4.20, pending: 15.80 }
+      ]
+    }
+  };
+
+  const DEVICES = [
+    { name: "iPhone 18pro", owner: "xiaowang", online: true, status: "刚刚", mainM: 2.15, mainT: 0.84, nightM: 0.42, nightT: 0.08, vultrM: 1.10, vultrT: 0.15 },
+    { name: "Mac-M6", owner: "xiaowang", online: true, status: "刚刚", mainM: 1.24, mainT: 0.26, nightM: 0.00, nightT: 0.00, vultrM: 0.58, vultrT: 0.10 },
+    { name: "iPhone 15pro", owner: "LYG", online: false, status: "32 分钟前", mainM: 0.82, mainT: 0.00, nightM: 0.15, nightT: 0.00, vultrM: 0.00, vultrT: 0.00 },
+    { name: "Windows 台式机1", owner: "RMQ", online: true, status: "1 分钟前", mainM: 0.32, mainT: 0.10, nightM: 0.00, nightT: 0.00, vultrM: 0.45, vultrT: 0.00 }
+  ];
+
+  const USERS = [
+    { name: "xiaowang", role: "管理员", enabled: true, devs: 8, month: 3.39 },
+    { name: "LYG", role: "普通用户", enabled: true, devs: 2, month: 0.82 },
+    { name: "RMQ", role: "普通用户", enabled: true, devs: 3, month: 0.32 },
+    { name: "ZJQ", role: "普通用户", enabled: true, devs: 3, month: 0.00 }
+  ];
+
+  let state = { page: "traffic", scenario: "normal", mbStyle: "icon-num", popOpen: false, winHidden: false };
+
+  function fmt(n) { return Number(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+  function fmtInt(n) { return Math.round(n).toLocaleString("en-US"); }
+  function fmtUSD(n) { return (n < 0 ? "-$" : "$") + Math.abs(n).toFixed(2); }
+  function lv(p) { return p >= 95 ? "is-danger" : (p >= 80 ? "is-warn" : "is-ok"); }
+
+  function renderMenubar() {
+    const main = SCENARIOS[state.scenario].pools[0];
+    const usedPct = Math.min(100, (main.used / main.total) * 100);
+    const remainPct = Math.max(0, 100 - usedPct);
+    const tintStyle = usedPct >= 95 ? "color:var(--danger);" : (usedPct >= 80 ? "color:var(--warn);" : "color:var(--online);");
+    const btn = document.getElementById("mb-trigger");
+    if (state.mbStyle === "icon") btn.innerHTML = PULSE;
+    else if (state.mbStyle === "dual") btn.innerHTML = `${PULSE}<div class="mb-dual tabular"><span>余 ${remainPct.toFixed(1)}%</span><span>今日 ${fmt(main.today)}G</span></div>`;
+    else btn.innerHTML = `<span style="display:inline-flex;align-items:center;gap:4px;${tintStyle}">${PULSE}<span class="tabular">${remainPct.toFixed(1)}%</span></span>`;
+    btn.classList.toggle("active", state.popOpen);
+    document.getElementById("popover-wrap").classList.toggle("hidden", !state.popOpen);
+  }
+
+  function renderPopover() {
+    const sc = SCENARIOS[state.scenario];
+    document.getElementById("pop-online").textContent = `${sc.online}/${sc.totalDevices}`;
+    document.getElementById("pop-body").innerHTML = sc.pools.map(p => {
+      const pct = Math.min(100, (p.used / p.total) * 100);
+      const remain = Math.max(0, p.total - p.used);
+      const c = lv(pct);
+      return `
+        <div class="pop-pool">
+          <div class="row">
+            <span style="font-size:12px;font-weight:600;">${p.short}</span>
+            <span class="badge ${c} tabular">${pct.toFixed(1)}%</span>
+          </div>
+          <div class="row tabular" style="align-items:baseline;">
+            <span><strong style="font-size:16px;">${fmt(p.used)}</strong> <span style="font-size:10px;color:var(--text-3);">/ ${fmtInt(p.total)} GB</span></span>
+            <span style="font-size:10px;color:var(--text-2);">今日 ${fmt(p.today)}G</span>
+          </div>
+          <div class="track sm"><div class="fill ${c}" style="width:${Math.max(pct, 1.5)}%"></div></div>
+          <div class="row tabular" style="font-size:9.8px;color:var(--text-3);">
+            <span>${p.balance != null ? `余额 ${fmtUSD(p.balance)}` : `剩 ${fmt(remain)}G`}</span>
+            <span>${p.days}天后重置</span>
+          </div>
+        </div>
+      `;
+    }).join("");
+  }
+
+  function renderWindow() {
+    document.getElementById("mac-window").classList.toggle("minimized", state.winHidden);
+    const titles = { traffic: "流量概览", devices: "设备管理", users: "用户管理", settings: "设置" };
+    document.getElementById("win-title").textContent = titles[state.page];
+    const body = document.getElementById("win-body");
+    const sc = SCENARIOS[state.scenario];
+
+    if (state.page === "traffic") {
+      body.innerHTML = `
+        <div class="pool-grid">
+          ${sc.pools.map(p => {
+            const pct = Math.min(100, (p.used / p.total) * 100);
+            const remain = Math.max(0, p.total - p.used);
+            const c = lv(pct);
+            return `
+              <div class="card">
+                <div class="row">
+                  <span style="font-size:13px;font-weight:650;">${p.label}</span>
+                  <span class="badge ${c} tabular">${pct.toFixed(1)}%</span>
+                </div>
+                <div>
+                  <span class="kpi-num tabular">${fmt(p.used)}</span>
+                  <span class="kpi-unit">GB</span>
+                  <div class="kpi-sub tabular">/ ${fmtInt(p.total)} GB · 今日 ${fmt(p.today)} GB</div>
+                </div>
+                <div class="track"><div class="fill ${c}" style="width:${Math.max(pct, 1.5)}%"></div></div>
+                <div class="row tabular" style="font-size:11px;color:var(--text-3);">
+                  <span>剩余 ${fmt(remain)} GB</span>
+                  <span>${p.days}天 (${p.reset})</span>
+                </div>
+                <div class="row" style="font-size:10.5px;color:var(--text-3);padding-top:6px;border-top:1px solid var(--border);">
+                  <span>${p.balance != null ? `余额 ${fmtUSD(p.balance)} · 待扣 ${fmtUSD(p.pending)}` : p.source}</span>
+                  <button type="button" class="tb-btn" style="padding:2.5px 7px;font-size:10.5px;">校准</button>
+                </div>
+              </div>
+            `;
+          }).join("")}
+        </div>
+
+        <div class="summary-strip tabular">
+          <div class="mini-kpi">
+            <div class="mini-label">在线设备</div>
+            <div class="mini-val">${sc.online} <span style="font-size:13px;color:var(--text-3);font-weight:500;">/ ${sc.totalDevices} 台</span></div>
+          </div>
+          <div class="mini-kpi">
+            <div class="mini-label">日本主力今日汇总</div>
+            <div class="mini-val" style="color:var(--accent);">${fmt(sc.pools[0].today)} <span style="font-size:13px;color:var(--text-2);font-weight:500;">GB</span></div>
+          </div>
+          <div class="mini-kpi">
+            <div class="mini-label">后台同步频率</div>
+            <div class="mini-val">5 <span style="font-size:13px;color:var(--text-3);font-weight:500;">分钟 / 次</span></div>
+          </div>
+        </div>
+
+        <div style="font-size:12px;color:var(--text-3);display:flex;align-items:center;justify-content:space-between;">
+          <span>三个流量池独立统计，互不相加 · 数据更新于 刚刚</span>
+          <span>点击右上角菜单栏图标可体验常驻快捷面板</span>
+        </div>
+      `;
+    } else if (state.page === "devices") {
+      body.innerHTML = `
+        <div class="row">
+          <div style="display:flex;gap:6px;">
+            <span class="badge is-ok">全部</span>
+            <span class="badge is-muted">xiaowang</span>
+            <span class="badge is-muted">LYG</span>
+            <span class="badge is-muted">RMQ</span>
+            <span class="badge is-muted">ZJQ</span>
+          </div>
+          <span class="tb-btn" style="font-size:11.5px;">排序：按本月用量</span>
+        </div>
+        <div class="dev-grid">
+          ${DEVICES.map(d => `
+            <div class="card" style="gap:9px;">
+              <div class="row">
+                <div style="display:flex;align-items:center;gap:6px;">
+                  <strong style="font-size:13.5px;">${d.name}</strong>
+                  <span class="badge is-muted">${d.owner}</span>
+                </div>
+                <span style="display:inline-flex;align-items:center;gap:5px;font-size:11px;color:${d.online ? "var(--online)" : "var(--text-3)"};">
+                  <span class="${d.online ? "live-dot" : "off-dot"}"></span>${d.status}
+                </span>
+              </div>
+              <div class="dev-lines tabular">
+                <div class="dev-line"><span>日本主力</span><span>本月 ${fmt(d.mainM)} GB · 今日 ${fmt(d.mainT)} GB</span></div>
+                <div class="dev-line"><span>临时节点</span><span>本月 ${fmt(d.nightM)} GB · 今日 ${fmt(d.nightT)} GB</span></div>
+                <div class="dev-line"><span>店内节点</span><span>本月 ${fmt(d.vultrM)} GB · 今日 ${fmt(d.vultrT)} GB</span></div>
+              </div>
+              <div class="row" style="padding-top:4px;">
+                <button type="button" class="tb-btn" style="font-size:11px;padding:4px 9px;">改名</button>
+                <div style="display:flex;gap:6px;">
+                  <button type="button" class="tb-btn" style="font-size:11px;padding:4px 9px;">下载 YAML</button>
+                  <button type="button" class="tb-btn primary" style="font-size:11px;padding:4px 9px;">复制订阅</button>
+                </div>
+              </div>
+            </div>
+          `).join("")}
+        </div>
+      `;
+    } else if (state.page === "users") {
+      body.innerHTML = `
+        <div class="table-card">
+          <table>
+            <thead><tr><th>用户名</th><th>角色</th><th>状态</th><th>设备数</th><th>日本主力本月</th><th>操作</th></tr></thead>
+            <tbody class="tabular">
+              ${USERS.map(u => `
+                <tr>
+                  <td><strong>${u.name}</strong></td>
+                  <td><span class="badge ${u.role === "管理员" ? "is-ok" : "is-muted"}">${u.role}</span></td>
+                  <td><span class="badge is-ok" style="background:var(--online-soft);color:var(--online);">正常</span></td>
+                  <td>${u.devs} 台</td>
+                  <td><strong>${fmt(u.month)} GB</strong></td>
+                  <td><button type="button" class="tb-btn" style="padding:3px 8px;font-size:11px;">新建设备</button></td>
+                </tr>
+              `).join("")}
+            </tbody>
+          </table>
+        </div>
+      `;
+    } else {
+      body.innerHTML = `
+        <div class="settings-group">
+          <div class="settings-row">
+            <div><div>菜单栏显示样式</div><div class="settings-sub">关闭主窗口后程序仍常驻右上角菜单栏</div></div>
+            <span class="badge is-ok">${state.mbStyle === "icon" ? "仅图标" : (state.mbStyle === "dual" ? "双行紧凑" : "图标 + 数值")}</span>
+          </div>
+          <div class="settings-row">
+            <div><div>外观模式</div><div class="settings-sub">同时控制主窗口与菜单栏弹出面板</div></div>
+            <span class="badge is-muted">${document.documentElement.getAttribute("data-theme") === "dark" ? "深色" : "浅色"}</span>
+          </div>
+          <div class="settings-row">
+            <div><div>开机自动启动</div><div class="settings-sub">登录 macOS 后自动常驻菜单栏</div></div>
+            <span class="badge is-ok">开启（推荐）</span>
+          </div>
+          <div class="settings-row">
+            <div><div>服务器地址</div><div class="settings-sub">仅 HTTPS 固定后端，不保存任何密钥</div></div>
+            <span class="tabular" style="font-size:12px;color:var(--text-2);">https://stats.xiaowangyzq.top:8443</span>
+          </div>
+        </div>
+      `;
+    }
+  }
+
+  function renderAll() { renderMenubar(); renderPopover(); renderWindow(); }
+
+  // Interactions
+  document.getElementById("mb-trigger").addEventListener("click", () => { state.popOpen = !state.popOpen; renderMenubar(); });
+  document.getElementById("btn-toggle-pop").addEventListener("click", () => { state.popOpen = !state.popOpen; renderMenubar(); });
+  document.getElementById("pop-close").addEventListener("click", () => { state.popOpen = false; renderMenubar(); });
+  document.getElementById("pop-open-main").addEventListener("click", () => { state.winHidden = false; state.popOpen = false; renderAll(); });
+  document.getElementById("tl-close").addEventListener("click", () => { state.winHidden = true; state.popOpen = true; renderAll(); });
+  document.getElementById("tl-min").addEventListener("click", () => { state.winHidden = true; renderAll(); });
+  document.getElementById("dock-app").addEventListener("click", () => { state.winHidden = false; renderAll(); });
+
+  document.querySelectorAll(".sb-item").forEach(btn => btn.addEventListener("click", () => {
+    document.querySelectorAll(".sb-item").forEach(x => x.classList.remove("active"));
+    btn.classList.add("active"); state.page = btn.dataset.page; renderWindow();
+  }));
+  document.querySelectorAll("[data-mb-style]").forEach(btn => btn.addEventListener("click", () => {
+    document.querySelectorAll("[data-mb-style]").forEach(x => x.classList.remove("active"));
+    btn.classList.add("active"); state.mbStyle = btn.dataset.mbStyle; renderMenubar(); if (state.page === "settings") renderWindow();
+  }));
+  document.querySelectorAll("[data-scenario]").forEach(btn => btn.addEventListener("click", () => {
+    document.querySelectorAll("[data-scenario]").forEach(x => x.classList.remove("active"));
+    btn.classList.add("active"); state.scenario = btn.dataset.scenario; renderAll();
+  }));
+  document.querySelectorAll("[data-theme-btn]").forEach(btn => btn.addEventListener("click", () => {
+    document.querySelectorAll("[data-theme-btn]").forEach(x => x.classList.remove("active"));
+    btn.classList.add("active"); document.documentElement.setAttribute("data-theme", btn.dataset.themeBtn);
+    if (state.page === "settings") renderWindow();
+  }));
+
+  renderAll();
+</script>
+</body>
+</html>

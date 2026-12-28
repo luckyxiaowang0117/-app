@@ -33,7 +33,14 @@ final class AppState: ObservableObject {
 
     init() {
         let saved = UserDefaults.standard.string(forKey: AppConfig.appearanceModeKey)
-        self.appearanceMode = AppearanceMode(rawValue: saved ?? "") ?? .dark
+        let mode = AppearanceMode(rawValue: saved ?? "") ?? .dark
+        self.appearanceMode = mode
+
+        var prefs = WidgetPreferencesStore.load()
+        if prefs.appearanceMode != mode.rawValue {
+            prefs.appearanceMode = mode.rawValue
+            WidgetPreferencesStore.save(prefs)
+        }
 
         APIClient.shared.onUnauthorized = { [weak self] in
             guard let self else { return }
@@ -56,6 +63,10 @@ final class AppState: ObservableObject {
     func setAppearance(_ mode: AppearanceMode) {
         appearanceMode = mode
         UserDefaults.standard.set(mode.rawValue, forKey: AppConfig.appearanceModeKey)
+        var prefs = WidgetPreferencesStore.load()
+        prefs.appearanceMode = mode.rawValue
+        WidgetPreferencesStore.save(prefs)
+        WidgetCenter.shared.reloadAllTimelines()
     }
 
     func bootstrap() async {

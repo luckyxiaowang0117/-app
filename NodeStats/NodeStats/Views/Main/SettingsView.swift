@@ -183,10 +183,10 @@ struct SettingsView: View {
     }
 
     private func saveWidgetPreferences() {
-        let prefs = WidgetPreferences(
-            smallPoolServer: smallPoolServer,
-            mediumUsername: mediumUsername.isEmpty ? nil : mediumUsername
-        )
+        var prefs = WidgetPreferencesStore.load()
+        prefs.smallPoolServer = smallPoolServer
+        prefs.mediumUsername = mediumUsername.isEmpty ? nil : mediumUsername
+        prefs.appearanceMode = appState.appearanceMode.rawValue
         WidgetPreferencesStore.save(prefs)
         WidgetCenter.shared.reloadAllTimelines()
         appState.showToast("小组件设置已更新", kind: .success)

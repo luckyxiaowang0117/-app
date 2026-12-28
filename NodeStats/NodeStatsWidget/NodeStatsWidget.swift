@@ -6,6 +6,7 @@ struct TrafficWidgetEntry: TimelineEntry {
     let snapshot: WidgetSnapshot?
     let selectedServer: String
     let selectedUsername: String?
+    let appearanceMode: String
     let isPlaceholder: Bool
 }
 
@@ -255,6 +256,7 @@ struct NodeStatsQuickProvider: TimelineProvider {
             snapshot: .preview,
             selectedServer: prefs.smallPoolServer,
             selectedUsername: prefs.mediumUsername,
+            appearanceMode: prefs.appearanceMode,
             isPlaceholder: true
         )
     }
@@ -267,6 +269,7 @@ struct NodeStatsQuickProvider: TimelineProvider {
             snapshot: data,
             selectedServer: prefs.smallPoolServer,
             selectedUsername: prefs.mediumUsername ?? data.defaultUsername,
+            appearanceMode: prefs.appearanceMode,
             isPlaceholder: false
         ))
     }
@@ -280,6 +283,7 @@ struct NodeStatsQuickProvider: TimelineProvider {
                 snapshot: cached,
                 selectedServer: prefs.smallPoolServer,
                 selectedUsername: prefs.mediumUsername ?? cached.defaultUsername,
+                appearanceMode: prefs.appearanceMode,
                 isPlaceholder: false
             )
             let next = Date().addingTimeInterval(TimeInterval(WidgetConstants.autoRefreshIntervalMinutes * 60))
@@ -313,6 +317,7 @@ struct NodeStatsQuickProvider: TimelineProvider {
                 snapshot: snapshot,
                 selectedServer: prefs.smallPoolServer,
                 selectedUsername: prefs.mediumUsername ?? snapshot?.defaultUsername,
+                appearanceMode: prefs.appearanceMode,
                 isPlaceholder: false
             )
             let next = Date().addingTimeInterval(TimeInterval(nextMinutes * 60))
@@ -470,9 +475,18 @@ private enum WFormat {
 
 struct TrafficWidgetEntryView: View {
     @Environment(\.widgetFamily) private var family
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.colorScheme) private var systemColorScheme
 
     let entry: TrafficWidgetEntry
+
+    /// 优先跟随 App 内的外观设置；选「跟随系统」时才读取手机系统外观
+    private var effectiveScheme: ColorScheme {
+        switch entry.appearanceMode {
+        case "dark": return .dark
+        case "light": return .light
+        default: return systemColorScheme
+        }
+    }
 
     var body: some View {
         Group {
@@ -481,30 +495,30 @@ struct TrafficWidgetEntryView: View {
                 case .systemSmall:
                     SmallPoolWidgetView(
                         pool: snapshot.pool(for: entry.selectedServer) ?? WidgetPoolSnapshot.previewPools[0],
-                        scheme: colorScheme
+                        scheme: effectiveScheme
                     )
                 case .systemMedium:
                     MediumSplitWidgetView(
                         mainPool: snapshot.pool(for: "main") ?? WidgetPoolSnapshot.previewPools[0],
                         user: snapshot.userSummary(for: entry.selectedUsername),
                         updatedAt: snapshot.updatedAt,
-                        scheme: colorScheme
+                        scheme: effectiveScheme
                     )
                 default:
                     MediumSplitWidgetView(
                         mainPool: snapshot.pool(for: "main") ?? WidgetPoolSnapshot.previewPools[0],
                         user: snapshot.userSummary(for: entry.selectedUsername),
                         updatedAt: snapshot.updatedAt,
-                        scheme: colorScheme
+                        scheme: effectiveScheme
                     )
                 }
             } else {
-                NotLoggedInWidgetView(family: family, scheme: colorScheme)
+                NotLoggedInWidgetView(family: family, scheme: effectiveScheme)
             }
         }
         .containerBackground(for: .widget) {
             LinearGradient(
-                colors: [WTheme.bgTop(colorScheme), WTheme.bgBottom(colorScheme)],
+                colors: [WTheme.bgTop(effectiveScheme), WTheme.bgBottom(effectiveScheme)],
                 startPoint: .top,
                 endPoint: .bottom
             )

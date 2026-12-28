@@ -232,8 +232,27 @@ struct WidgetPreferences: Codable, Equatable {
     var smallPoolServer: String
     /// 中号统计的用户名；nil 表示默认跟随当前登录用户
     var mediumUsername: String?
+    /// 外观模式：dark / light / system（默认跟随 App 的默认深色）
+    var appearanceMode: String
 
-    static let `default` = WidgetPreferences(smallPoolServer: "main", mediumUsername: nil)
+    init(
+        smallPoolServer: String = "main",
+        mediumUsername: String? = nil,
+        appearanceMode: String = "dark"
+    ) {
+        self.smallPoolServer = smallPoolServer
+        self.mediumUsername = mediumUsername
+        self.appearanceMode = appearanceMode
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.smallPoolServer = try c.decodeIfPresent(String.self, forKey: .smallPoolServer) ?? "main"
+        self.mediumUsername = try c.decodeIfPresent(String.self, forKey: .mediumUsername)
+        self.appearanceMode = try c.decodeIfPresent(String.self, forKey: .appearanceMode) ?? "dark"
+    }
+
+    static let `default` = WidgetPreferences(smallPoolServer: "main", mediumUsername: nil, appearanceMode: "dark")
 }
 
 enum WidgetPreferencesStore {

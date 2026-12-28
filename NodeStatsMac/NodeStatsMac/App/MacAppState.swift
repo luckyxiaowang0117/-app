@@ -103,6 +103,14 @@ final class MacAppState: ObservableObject {
         UserDefaults.standard.set(show, forKey: MacAppConfig.showRetiringNodesKey)
     }
 
+    func refreshLaunchAtLoginStatus() {
+        launchAtLogin = SMAppService.mainApp.status == .enabled
+    }
+
+    func openSystemLoginItemsSettings() {
+        SMAppService.openSystemSettingsLoginItems()
+    }
+
     func setLaunchAtLogin(_ enabled: Bool) {
         do {
             if enabled {
@@ -114,7 +122,16 @@ final class MacAppState: ObservableObject {
             showToast(launchAtLogin ? "已开启开机自动启动" : "已关闭开机自动启动", kind: .success)
         } catch {
             launchAtLogin = SMAppService.mainApp.status == .enabled
-            showToast("设置开机启动失败：\(error.localizedDescription)", kind: .error)
+            let nsError = error as NSError
+            let isPermDenied = nsError.code == 1
+                || nsError.domain == "SMAppServiceErrorDomain"
+                || error.localizedDescription.contains("Operation not permitted")
+            if isPermDenied {
+                showToast("临时签名版请在「系统设置 → 登录项」中手动添加本应用", kind: .error)
+                SMAppService.openSystemSettingsLoginItems()
+            } else {
+                showToast("设置开机启动失败：\(error.localizedDescription)", kind: .error)
+            }
         }
     }
 

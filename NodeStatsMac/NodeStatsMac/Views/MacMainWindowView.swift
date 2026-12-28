@@ -635,9 +635,20 @@ private struct MainSplitContainer: View {
                     }.pickerStyle(.segmented).frame(width: 230)
                 }
                 Divider().overlay(MacTheme.border)
-                settingRow("开机自动启动", "登录 macOS 后自动常驻菜单栏") {
-                    Toggle("", isOn: Binding(get: { appState.launchAtLogin }, set: { appState.setLaunchAtLogin($0) }))
-                        .toggleStyle(.switch).labelsHidden()
+                settingRow("开机自动启动", "登录 macOS 后自动常驻菜单栏（临时签名版可在系统登录项中手动添加）") {
+                    HStack(spacing: 10) {
+                        Button("登录项设置") {
+                            appState.openSystemLoginItemsSettings()
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+
+                        Toggle("", isOn: Binding(get: { appState.launchAtLogin }, set: { appState.setLaunchAtLogin($0) }))
+                            .toggleStyle(.switch).labelsHidden()
+                    }
+                }
+                .onAppear {
+                    appState.refreshLaunchAtLoginStatus()
                 }
             }
             .background(RoundedRectangle(cornerRadius: 14).fill(MacTheme.cardBackground))

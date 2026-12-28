@@ -759,23 +759,31 @@ private struct NotLoggedInWidgetView: View {
     let family: WidgetFamily
     let scheme: ColorScheme
 
+    private var appGroupAvailable: Bool {
+        FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: WidgetConstants.appGroupID) != nil
+    }
+
     var body: some View {
         VStack(spacing: 8) {
             ZStack {
                 RoundedRectangle(cornerRadius: 10, style: .continuous)
                     .fill(WTheme.accentSoft(scheme))
                     .frame(width: 34, height: 34)
-                Image(systemName: "waveform.path.ecg")
+                Image(systemName: appGroupAvailable ? "waveform.path.ecg" : "exclamationmark.triangle")
                     .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(WTheme.accent(scheme))
+                    .foregroundStyle(appGroupAvailable ? WTheme.accent(scheme) : WTheme.warn(scheme))
             }
             Text("节点流量统计")
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(WTheme.textPrimary(scheme))
-            Text(family == .systemSmall ? "请先登录 App" : "请先打开 App 登录以同步流量数据")
-                .font(.system(size: 11))
-                .foregroundStyle(WTheme.textMuted(scheme))
-                .multilineTextAlignment(.center)
+            Text(
+                appGroupAvailable
+                    ? (family == .systemSmall ? "请先登录 App" : "请先打开 App 登录以同步流量数据")
+                    : (family == .systemSmall ? "缺少共享权限" : "未检测到 App Group 权限，请在签名工具中启用并重签小组件")
+            )
+            .font(.system(size: 10.5))
+            .foregroundStyle(WTheme.textMuted(scheme))
+            .multilineTextAlignment(.center)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }

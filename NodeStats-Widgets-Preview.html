@@ -1,0 +1,772 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>节点流量统计 — iOS 桌面小组件样式预览</title>
+<style>
+  :root {
+    --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Helvetica Neue", Arial, sans-serif;
+
+    --page-surface: rgba(18, 24, 33, 0.85);
+    --page-text: #f1f5f9;
+    --page-muted: #78899e;
+    --page-border: rgba(255, 255, 255, 0.08);
+
+    --w-bg: #121821;
+    --w-bg-top: #151d28;
+    --w-subtle: rgba(255, 255, 255, 0.055);
+    --w-track: rgba(255, 255, 255, 0.085);
+    --w-border: rgba(255, 255, 255, 0.09);
+    --w-divider: rgba(255, 255, 255, 0.075);
+    --w-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.07);
+    --w-shadow: 0 2px 6px rgba(0, 0, 0, 0.35), 0 18px 42px rgba(0, 0, 0, 0.45);
+
+    --text: #f1f5f9;
+    --text-2: #9fb0c4;
+    --text-3: #6e8096;
+
+    --accent: #2dd4bf;
+    --accent-soft: rgba(45, 212, 191, 0.14);
+    --bar-ok: linear-gradient(90deg, #0d9488 0%, #2dd4bf 100%);
+    --bar-warn: linear-gradient(90deg, #d97706 0%, #f59e0b 100%);
+    --bar-danger: linear-gradient(90deg, #dc2626 0%, #ef4444 100%);
+    --warn: #f59e0b;
+    --warn-soft: rgba(245, 158, 11, 0.16);
+    --danger: #ef4444;
+    --danger-soft: rgba(239, 68, 68, 0.16);
+    --online: #22c55e;
+    --online-soft: rgba(34, 197, 94, 0.15);
+
+    --wallpaper: radial-gradient(circle at 18% 12%, rgba(45, 212, 191, 0.18), transparent 44%),
+                 radial-gradient(circle at 86% 24%, rgba(56, 189, 248, 0.13), transparent 42%),
+                 radial-gradient(circle at 50% 88%, rgba(15, 118, 110, 0.22), transparent 50%),
+                 linear-gradient(160deg, #070b11 0%, #0b1119 52%, #06090e 100%);
+  }
+
+  [data-theme="light"] {
+    --page-surface: rgba(255, 255, 255, 0.88);
+    --page-text: #0f172a;
+    --page-muted: #64748b;
+    --page-border: rgba(15, 23, 42, 0.08);
+
+    --w-bg: #ffffff;
+    --w-bg-top: #f9fbfd;
+    --w-subtle: rgba(15, 23, 42, 0.045);
+    --w-track: rgba(15, 23, 42, 0.085);
+    --w-border: rgba(15, 23, 42, 0.08);
+    --w-divider: rgba(15, 23, 42, 0.08);
+    --w-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+    --w-shadow: 0 2px 6px rgba(15, 23, 42, 0.06), 0 16px 36px rgba(15, 23, 42, 0.10);
+
+    --text: #0f172a;
+    --text-2: #475569;
+    --text-3: #64748b;
+
+    --accent: #0f766e;
+    --accent-soft: rgba(15, 118, 110, 0.10);
+    --bar-ok: linear-gradient(90deg, #0f766e 0%, #14b8a6 100%);
+    --bar-warn: linear-gradient(90deg, #b45309 0%, #f59e0b 100%);
+    --bar-danger: linear-gradient(90deg, #b91c1c 0%, #ef4444 100%);
+    --warn: #b45309;
+    --warn-soft: rgba(217, 119, 6, 0.12);
+    --danger: #dc2626;
+    --danger-soft: rgba(220, 38, 38, 0.11);
+    --online: #16a34a;
+    --online-soft: rgba(22, 163, 74, 0.12);
+
+    --wallpaper: radial-gradient(circle at 20% 10%, rgba(20, 184, 166, 0.22), transparent 45%),
+                 radial-gradient(circle at 84% 28%, rgba(56, 189, 248, 0.18), transparent 44%),
+                 radial-gradient(circle at 50% 90%, rgba(148, 163, 184, 0.25), transparent 52%),
+                 linear-gradient(160deg, #e7edf4 0%, #dfe7f0 52%, #e9eef5 100%);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: var(--font-sans);
+    background: var(--wallpaper);
+    background-attachment: fixed;
+    color: var(--page-text);
+    min-height: 100vh;
+    padding: 28px 20px 64px;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .tabular { font-variant-numeric: tabular-nums; }
+
+  .container { max-width: 1080px; margin: 0 auto; }
+
+  /* ===== Top Control Bar ===== */
+  .topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    flex-wrap: wrap;
+    padding: 14px 18px;
+    border-radius: 18px;
+    background: var(--page-surface);
+    border: 1px solid var(--page-border);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    margin-bottom: 30px;
+  }
+
+  .brand { display: flex; align-items: center; gap: 12px; }
+  .brand-icon {
+    width: 36px; height: 36px; border-radius: 10px;
+    background: var(--accent-soft); color: var(--accent);
+    display: flex; align-items: center; justify-content: center;
+  }
+  .brand-title { font-size: 16px; font-weight: 700; letter-spacing: -0.02em; }
+  .brand-sub { font-size: 12px; color: var(--page-muted); margin-top: 1px; }
+
+  .controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+  .seg {
+    display: inline-flex; padding: 3px; border-radius: 11px;
+    background: var(--w-subtle); border: 1px solid var(--page-border);
+  }
+  .seg button {
+    border: none; background: transparent; color: var(--text-2);
+    font: inherit; font-size: 12px; font-weight: 500;
+    padding: 6px 11px; border-radius: 8px; cursor: pointer;
+    transition: all 150ms cubic-bezier(0.2, 0, 0, 1);
+    white-space: nowrap;
+  }
+  .seg button:hover { color: var(--text); }
+  .seg button.active {
+    background: var(--w-bg); color: var(--text); font-weight: 600;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.22);
+  }
+
+  /* ===== User Picker Bar ===== */
+  .user-bar {
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+    margin-bottom: 24px; padding: 0 4px;
+  }
+  .user-bar-label { font-size: 12.5px; color: var(--text-2); font-weight: 500; }
+  .user-pill {
+    border: 1px solid var(--w-border);
+    background: var(--w-subtle);
+    color: var(--text-2);
+    font: inherit; font-size: 12px; font-weight: 500;
+    padding: 5px 12px; border-radius: 999px; cursor: pointer;
+    transition: all 140ms ease;
+  }
+  .user-pill:hover { color: var(--text); border-color: var(--accent); }
+  .user-pill.active {
+    background: var(--accent-soft); color: var(--accent);
+    border-color: transparent; font-weight: 600;
+  }
+
+  /* ===== Section ===== */
+  .section { margin-bottom: 40px; }
+  .section-head {
+    display: flex; align-items: baseline; justify-content: space-between;
+    gap: 12px; margin-bottom: 14px; padding: 0 4px; flex-wrap: wrap;
+  }
+  .section-title { font-size: 15px; font-weight: 650; color: var(--text); letter-spacing: -0.01em; }
+  .section-meta { font-size: 12px; color: var(--text-3); }
+
+  /* ===== Widget Shell ===== */
+  .widget {
+    background: linear-gradient(180deg, var(--w-bg-top) 0%, var(--w-bg) 100%);
+    border-radius: 26px;
+    border: 1px solid var(--w-border);
+    box-shadow: var(--w-highlight), var(--w-shadow);
+    color: var(--text);
+    position: relative;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    transition: transform 180ms cubic-bezier(0.2, 0, 0, 1);
+    user-select: none;
+  }
+  .widget:hover { transform: translateY(-2px); }
+
+  .widget-small {
+    width: 170px; height: 170px; padding: 15px;
+    justify-content: space-between;
+  }
+  .widget-medium {
+    width: 364px; height: 170px; padding: 15px 16px;
+  }
+
+  .widget-caption {
+    margin-top: 10px; font-size: 12px; color: var(--text-2);
+    display: flex; align-items: center; gap: 6px;
+  }
+  .caption-tag {
+    font-size: 10.5px; font-weight: 600; padding: 1px 7px; border-radius: 999px;
+    background: var(--accent-soft); color: var(--accent);
+  }
+
+  /* Shared badges & progress */
+  .w-badge {
+    display: inline-flex; align-items: center; gap: 3px;
+    font-size: 10.5px; font-weight: 600; padding: 2px 6.5px;
+    border-radius: 999px; line-height: 1.3; white-space: nowrap;
+  }
+  .w-badge.is-ok { background: var(--accent-soft); color: var(--accent); }
+  .w-badge.is-warn { background: var(--warn-soft); color: var(--warn); }
+  .w-badge.is-danger { background: var(--danger-soft); color: var(--danger); }
+
+  .w-track {
+    width: 100%; height: 6px; border-radius: 999px;
+    background: var(--w-track); overflow: hidden;
+  }
+  .w-fill {
+    height: 100%; border-radius: 999px; background: var(--bar-ok);
+    transition: width 380ms cubic-bezier(0.22, 1, 0.36, 1), background 200ms ease;
+  }
+  .w-fill.is-warn { background: var(--bar-warn); }
+  .w-fill.is-danger { background: var(--bar-danger); }
+
+  .live-dot {
+    width: 6px; height: 6px; border-radius: 50%;
+    background: var(--online); box-shadow: 0 0 0 2.5px var(--online-soft);
+    flex-shrink: 0;
+  }
+  .off-dot {
+    width: 6px; height: 6px; border-radius: 50%;
+    background: var(--text-3); opacity: 0.6; flex-shrink: 0;
+  }
+
+  /* ===== New Medium Split Layout ===== */
+  .md-split {
+    display: flex;
+    height: 100%;
+    gap: 14px;
+  }
+
+  .md-left {
+    width: 158px;
+    flex-shrink: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+
+  .md-divider {
+    width: 1px;
+    background: var(--w-divider);
+    margin: 2px 0;
+    flex-shrink: 0;
+  }
+
+  .md-right {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+
+  /* Left: Japan Main Pool */
+  .left-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 4px;
+  }
+  .left-title {
+    font-size: 12.5px; font-weight: 650; color: var(--text);
+    display: flex; align-items: center; gap: 5px;
+  }
+  .left-icon {
+    width: 17px; height: 17px; border-radius: 5px;
+    background: var(--accent-soft); color: var(--accent);
+    display: inline-flex; align-items: center; justify-content: center;
+  }
+  .left-sub { font-size: 10px; color: var(--text-3); margin-top: 2px; }
+
+  .left-num-row { display: flex; align-items: baseline; gap: 3px; }
+  .left-num {
+    font-size: 26px; font-weight: 700; letter-spacing: -0.03em; line-height: 1.05;
+  }
+  .left-unit { font-size: 11px; font-weight: 600; color: var(--text-2); }
+  .left-total { font-size: 10.5px; color: var(--text-3); margin-top: 1px; }
+
+  .left-bottom { display: flex; flex-direction: column; gap: 6px; }
+  .left-foot {
+    display: flex; align-items: center; justify-content: space-between;
+    font-size: 10px; color: var(--text-3);
+  }
+  .left-foot strong { color: var(--text-2); font-weight: 600; }
+
+  /* Right: Selected User Today */
+  .right-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 6px;
+  }
+  .user-chip {
+    display: inline-flex; align-items: center; gap: 5px;
+    min-width: 0;
+  }
+  .user-avatar {
+    width: 19px; height: 19px; border-radius: 50%;
+    background: var(--accent-soft); color: var(--accent);
+    font-size: 10px; font-weight: 700;
+    display: inline-flex; align-items: center; justify-content: center;
+    flex-shrink: 0;
+  }
+  .user-name {
+    font-size: 12.5px; font-weight: 650; color: var(--text);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .right-tag {
+    font-size: 9.5px; font-weight: 500; color: var(--text-3);
+    white-space: nowrap;
+  }
+
+  .right-kpi {
+    display: flex; flex-direction: column; gap: 1px;
+  }
+  .right-num-row { display: flex; align-items: baseline; gap: 3px; }
+  .right-num {
+    font-size: 26px; font-weight: 700; letter-spacing: -0.03em; line-height: 1.05;
+    color: var(--accent);
+  }
+  .right-unit { font-size: 11px; font-weight: 600; color: var(--text-2); }
+  .right-sub { font-size: 10px; color: var(--text-3); }
+
+  .detail-list {
+    display: flex; flex-direction: column; gap: 4.5px;
+    padding: 6px 8px;
+    border-radius: 10px;
+    background: var(--w-subtle);
+  }
+  .detail-row {
+    display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    font-size: 10.2px;
+  }
+  .detail-label {
+    color: var(--text-2); font-weight: 500;
+    display: inline-flex; align-items: center; gap: 4px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    min-width: 0;
+  }
+  .detail-val { color: var(--text); font-weight: 600; white-space: nowrap; }
+
+  .right-foot {
+    display: flex; align-items: center; justify-content: space-between;
+    font-size: 9.8px; color: var(--text-3);
+  }
+  .online-pill {
+    display: inline-flex; align-items: center; gap: 4px; color: var(--text-2); font-weight: 500;
+  }
+
+  /* ===== Small Widget ===== */
+  .sm-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 6px; }
+  .sm-label { font-size: 13px; font-weight: 600; line-height: 1.2; }
+  .sm-sub { font-size: 10px; color: var(--text-3); margin-top: 2px; }
+  .sm-num-row { display: flex; align-items: baseline; gap: 3px; }
+  .sm-num { font-size: 28px; font-weight: 700; letter-spacing: -0.03em; line-height: 1.05; }
+  .sm-unit { font-size: 12px; font-weight: 600; color: var(--text-2); }
+  .sm-total { font-size: 11px; color: var(--text-3); margin-top: 2px; }
+  .sm-bottom { display: flex; flex-direction: column; gap: 7px; }
+  .sm-foot { display: flex; justify-content: space-between; font-size: 10.5px; color: var(--text-3); }
+  .sm-foot strong { color: var(--text-2); font-weight: 600; }
+
+  /* ===== Grids ===== */
+  .medium-grid {
+    display: flex; flex-wrap: wrap; gap: 28px; align-items: flex-start;
+  }
+  .small-grid {
+    display: flex; flex-wrap: wrap; gap: 22px; align-items: flex-start;
+  }
+  .widget-wrap { display: flex; flex-direction: column; align-items: flex-start; }
+
+  /* ===== iPhone Mockup ===== */
+  .iphone-frame {
+    width: 396px; border-radius: 50px; padding: 16px;
+    background: linear-gradient(155deg, rgba(16, 22, 32, 0.72), rgba(7, 10, 15, 0.88));
+    border: 1.5px solid rgba(255, 255, 255, 0.14);
+    box-shadow: 0 30px 70px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.15);
+    backdrop-filter: blur(22px);
+  }
+  [data-theme="light"] .iphone-frame {
+    background: linear-gradient(155deg, rgba(240, 245, 251, 0.78), rgba(226, 234, 244, 0.92));
+    border: 1.5px solid rgba(15, 23, 42, 0.12);
+    box-shadow: 0 26px 60px rgba(15, 23, 42, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  }
+  .iphone-status {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 2px 14px 14px; font-size: 13px; font-weight: 600; color: var(--text);
+  }
+  .dynamic-island { width: 92px; height: 26px; border-radius: 999px; background: #000; }
+  .home-grid { display: flex; flex-direction: column; gap: 16px; align-items: center; }
+  .home-small-row { display: flex; gap: 24px; width: 364px; }
+  .dock {
+    margin-top: 20px; height: 74px; border-radius: 28px;
+    background: var(--w-subtle); border: 1px solid var(--w-border);
+    display: flex; align-items: center; justify-content: space-around; padding: 0 18px;
+  }
+  .dock-dot { width: 48px; height: 48px; border-radius: 13px; background: var(--w-track); }
+
+  .note-footer {
+    margin-top: 12px; font-size: 12px; color: var(--text-3);
+    text-align: center; line-height: 1.65;
+  }
+
+  @media (max-width: 440px) {
+    .widget-medium, .iphone-frame { width: 100%; }
+    .md-left { width: 44%; }
+  }
+</style>
+</head>
+<body>
+<div class="container">
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-icon">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M22 12h-4l-3 9L9 3l-3 9H2"/>
+        </svg>
+      </div>
+      <div>
+        <div class="brand-title">新版中号小组件样式预览</div>
+        <div class="brand-sub">左侧「日本主力」总流量池 · 右侧「指定用户今日用量」（示例数据）</div>
+      </div>
+    </div>
+
+    <div class="controls">
+      <div class="seg" role="group" aria-label="用量状态">
+        <button type="button" class="active" data-scenario="normal">正常用量</button>
+        <button type="button" data-scenario="warning">预警 ≥80%</button>
+        <button type="button" data-scenario="danger">告急 ≥95%</button>
+      </div>
+      <div class="seg" role="group" aria-label="外观">
+        <button type="button" class="active" data-theme-btn="dark">深色</button>
+        <button type="button" data-theme-btn="light">浅色</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- 模拟长按编辑选择指定用户 -->
+  <div class="user-bar">
+    <span class="user-bar-label">模拟长按编辑 · 选择指定用户：</span>
+    <button type="button" class="user-pill active" data-user="xiaowang">xiaowang</button>
+    <button type="button" class="user-pill" data-user="LYG">LYG</button>
+    <button type="button" class="user-pill" data-user="RMQ">RMQ</button>
+    <button type="button" class="user-pill" data-user="ZJQ">ZJQ</button>
+    <button type="button" class="user-pill" data-user="ALL">全部用户</button>
+  </div>
+
+  <!-- 中号两个方案对比 -->
+  <section class="section">
+    <div class="section-head">
+      <h2 class="section-title">中号小组件（Medium · 364×170）两种右侧细节方案对比</h2>
+      <span class="section-meta">点击上方用户名可实时切换预览</span>
+    </div>
+    <div class="medium-grid">
+      <div class="widget-wrap">
+        <div id="md-option-a"></div>
+        <div class="widget-caption"><span class="caption-tag">方案 A</span> 右侧展示「三节点今日分项」（互不相加）</div>
+      </div>
+      <div class="widget-wrap">
+        <div id="md-option-b"></div>
+        <div class="widget-caption"><span class="caption-tag">方案 B</span> 右侧展示「该用户今日最活跃的 2 台设备」</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 小号保留参考 -->
+  <section class="section">
+    <div class="section-head">
+      <h2 class="section-title">小号小组件（Small · 170×170）保持不变</h2>
+      <span class="section-meta">长按编辑可在三个流量池间切换</span>
+    </div>
+    <div class="small-grid" id="small-grid"></div>
+  </section>
+
+  <!-- iPhone 桌面组合预览 -->
+  <section class="section">
+    <div class="section-head">
+      <h2 class="section-title">iPhone 桌面实际排布参考（方案 A）</h2>
+      <span class="section-meta">中号 + 两个小号</span>
+    </div>
+    <div style="display:flex; justify-content:center;">
+      <div class="iphone-frame">
+        <div class="iphone-status">
+          <span class="tabular">16:32</span>
+          <div class="dynamic-island"></div>
+          <span class="tabular" style="font-size:11.5px;">5G 90%</span>
+        </div>
+        <div class="home-grid">
+          <div id="mock-medium"></div>
+          <div class="home-small-row">
+            <div id="mock-small-1"></div>
+            <div id="mock-small-2"></div>
+          </div>
+        </div>
+        <div class="dock">
+          <div class="dock-dot"></div>
+          <div class="dock-dot"></div>
+          <div class="dock-dot"></div>
+          <div class="dock-dot"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <p class="note-footer">
+    确认喜欢「方案 A」还是「方案 B」后，我再把对应样式更新到 Xcode 的 WidgetKit 扩展里。
+  </p>
+</div>
+
+<script>
+  const PULSE_SVG = `<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>`;
+
+  const POOLS_BY_SCENARIO = {
+    normal: {
+      main:  { short: "日本主力", used: 412.68, total: 2048, daysLeft: 30, throttled: false },
+      night: { short: "临时节点", used: 238.15, total: 1024, daysLeft: 29, throttled: false },
+      vultr: { short: "店内 Vultr", used: 684.50, total: 2048, daysLeft: 20, throttled: false }
+    },
+    warning: {
+      main:  { short: "日本主力", used: 1720.32, total: 2048, daysLeft: 6, throttled: false },
+      night: { short: "临时节点", used: 862.40, total: 1024, daysLeft: 4, throttled: false },
+      vultr: { short: "店内 Vultr", used: 1120.00, total: 2048, daysLeft: 12, throttled: false }
+    },
+    danger: {
+      main:  { short: "日本主力", used: 1978.40, total: 2048, daysLeft: 2, throttled: true },
+      night: { short: "临时节点", used: 990.12, total: 1024, daysLeft: 1, throttled: false },
+      vultr: { short: "店内 Vultr", used: 1785.60, total: 2048, daysLeft: 5, throttled: false }
+    }
+  };
+
+  const USERS = {
+    xiaowang: {
+      name: "xiaowang", avatar: "X",
+      online: 2, totalDevices: 7, updated: "刚刚",
+      todayMain: 2.24, todayNight: 0.45, todayVultr: 0.80,
+      topDevices: [
+        { name: "Mac-M6", today: 1.24, online: true },
+        { name: "iPhone 15pro", today: 0.58, online: true }
+      ]
+    },
+    LYG: {
+      name: "LYG", avatar: "L",
+      online: 1, totalDevices: 2, updated: "刚刚",
+      todayMain: 0.44, todayNight: 0.00, todayVultr: 0.12,
+      topDevices: [
+        { name: "iPhone 15pro", today: 0.36, online: true },
+        { name: "Windows 笔记本", today: 0.08, online: false }
+      ]
+    },
+    RMQ: {
+      name: "RMQ", avatar: "R",
+      online: 1, totalDevices: 3, updated: "2分钟前",
+      todayMain: 0.47, todayNight: 0.18, todayVultr: 0.05,
+      topDevices: [
+        { name: "华为折叠手机", today: 0.32, online: false },
+        { name: "Windows 台式机1", today: 0.15, online: true }
+      ]
+    },
+    ZJQ: {
+      name: "ZJQ", avatar: "Z",
+      online: 1, totalDevices: 3, updated: "刚刚",
+      todayMain: 0.06, todayNight: 0.00, todayVultr: 0.31,
+      topDevices: [
+        { name: "iPhone14pro", today: 0.06, online: true },
+        { name: "Windows 台式机1", today: 0.00, online: false }
+      ]
+    },
+    ALL: {
+      name: "全部用户", avatar: "全",
+      online: 5, totalDevices: 15, updated: "刚刚",
+      todayMain: 3.21, todayNight: 0.63, todayVultr: 1.28,
+      topDevices: [
+        { name: "Mac-M6 (xiaowang)", today: 1.24, online: true },
+        { name: "iPhone 15pro (xiaowang)", today: 0.58, online: true }
+      ]
+    }
+  };
+
+  let currentScenario = "normal";
+  let currentUser = "xiaowang";
+
+  function lvClass(pct) {
+    if (pct >= 95) return "is-danger";
+    if (pct >= 80) return "is-warn";
+    return "is-ok";
+  }
+
+  function fmtGB(n) {
+    return Number(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+
+  function fmtInt(n) {
+    return Math.round(n).toLocaleString("en-US");
+  }
+
+  function renderMedium(mode) {
+    const main = POOLS_BY_SCENARIO[currentScenario].main;
+    const u = USERS[currentUser];
+    const pct = Math.min(100, (main.used / main.total) * 100);
+    const remain = Math.max(0, main.total - main.used);
+    const lv = lvClass(pct);
+
+    const detailHtml = mode === "A"
+      ? `
+        <div class="detail-list tabular">
+          <div class="detail-row">
+            <span class="detail-label">临时节点今日</span>
+            <span class="detail-val">${fmtGB(u.todayNight)} GB</span>
+          </div>
+          <div class="detail-row">
+            <span class="detail-label">店内节点今日</span>
+            <span class="detail-val">${fmtGB(u.todayVultr)} GB</span>
+          </div>
+        </div>
+      `
+      : `
+        <div class="detail-list tabular">
+          ${u.topDevices.map(d => `
+            <div class="detail-row">
+              <span class="detail-label"><span class="${d.online ? "live-dot" : "off-dot"}"></span>${d.name}</span>
+              <span class="detail-val">${fmtGB(d.today)} G</span>
+            </div>
+          `).join("")}
+        </div>
+      `;
+
+    return `
+      <div class="widget widget-medium">
+        <div class="md-split">
+          <!-- 左侧：日本主力总池 -->
+          <div class="md-left">
+            <div>
+              <div class="left-head">
+                <span class="left-title"><span class="left-icon">${PULSE_SVG}</span>日本主力</span>
+                <span class="w-badge ${lv} tabular">${pct.toFixed(1)}%</span>
+              </div>
+              <div class="left-sub">${main.throttled ? "已限速" : "本月流量池"}</div>
+            </div>
+
+            <div>
+              <div class="left-num-row">
+                <span class="left-num tabular">${fmtInt(main.used)}</span>
+                <span class="left-unit">GB</span>
+              </div>
+              <div class="left-total tabular">/ ${fmtInt(main.total)} GB</div>
+            </div>
+
+            <div class="left-bottom">
+              <div class="w-track"><div class="w-fill ${lv}" style="width:${Math.max(pct, 2)}%"></div></div>
+              <div class="left-foot tabular">
+                <span>剩 ${fmtInt(remain)}G</span>
+                <strong>${main.daysLeft}天重置</strong>
+              </div>
+            </div>
+          </div>
+
+          <div class="md-divider"></div>
+
+          <!-- 右侧：指定用户今日 -->
+          <div class="md-right">
+            <div class="right-head">
+              <div class="user-chip">
+                <span class="user-avatar">${u.avatar}</span>
+                <span class="user-name">${u.name}</span>
+              </div>
+              <span class="right-tag">今日主力</span>
+            </div>
+
+            <div class="right-kpi">
+              <div class="right-num-row">
+                <span class="right-num tabular">${fmtGB(u.todayMain)}</span>
+                <span class="right-unit">GB</span>
+              </div>
+              <span class="right-sub">${mode === "A" ? "日本主力今日累计" : "按设备汇总 · 主力节点"}</span>
+            </div>
+
+            ${detailHtml}
+
+            <div class="right-foot tabular">
+              <span class="online-pill"><span class="live-dot"></span>在线 ${u.online}/${u.totalDevices} 台</span>
+              <span>${u.updated}</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  function renderSmall(pool) {
+    const pct = Math.min(100, (pool.used / pool.total) * 100);
+    const remain = Math.max(0, pool.total - pool.used);
+    const lv = lvClass(pct);
+    return `
+      <div class="widget widget-small">
+        <div class="sm-top">
+          <div>
+            <div class="sm-label">${pool.short}</div>
+            <div class="sm-sub">${pool.throttled ? "已限速" : "本月已用"}</div>
+          </div>
+          <span class="w-badge ${lv} tabular">${pct.toFixed(1)}%</span>
+        </div>
+        <div>
+          <div class="sm-num-row">
+            <span class="sm-num tabular">${fmtInt(pool.used)}</span>
+            <span class="sm-unit">GB</span>
+          </div>
+          <div class="sm-total tabular">/ ${fmtInt(pool.total)} GB</div>
+        </div>
+        <div class="sm-bottom">
+          <div class="w-track"><div class="w-fill ${lv}" style="width:${Math.max(pct, 2)}%"></div></div>
+          <div class="sm-foot tabular">
+            <span>剩 ${fmtInt(remain)}G</span>
+            <strong>${pool.daysLeft}天后重置</strong>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  function renderAll() {
+    document.getElementById("md-option-a").innerHTML = renderMedium("A");
+    document.getElementById("md-option-b").innerHTML = renderMedium("B");
+
+    const pools = POOLS_BY_SCENARIO[currentScenario];
+    document.getElementById("small-grid").innerHTML = [pools.main, pools.night, pools.vultr].map(p => `
+      <div class="widget-wrap">
+        ${renderSmall(p)}
+        <div class="widget-caption">Small · ${p.short}</div>
+      </div>
+    `).join("");
+
+    document.getElementById("mock-medium").innerHTML = renderMedium("A");
+    document.getElementById("mock-small-1").innerHTML = renderSmall(pools.night);
+    document.getElementById("mock-small-2").innerHTML = renderSmall(pools.vultr);
+  }
+
+  document.querySelectorAll("[data-user]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll("[data-user]").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      currentUser = btn.dataset.user;
+      renderAll();
+    });
+  });
+
+  document.querySelectorAll("[data-scenario]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll("[data-scenario]").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      currentScenario = btn.dataset.scenario;
+      renderAll();
+    });
+  });
+
+  document.querySelectorAll("[data-theme-btn]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll("[data-theme-btn]").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      document.documentElement.setAttribute("data-theme", btn.dataset.themeBtn);
+    });
+  });
+
+  renderAll();
+</script>
+</body>
+</html>

@@ -1,0 +1,205 @@
+import Foundation
+
+enum WidgetConstants {
+    static let appGroupID = "group.top.xiaowangyzq.nodestats"
+    static let baseURLString = "https://stats.xiaowangyzq.top:8443"
+    static let snapshotKey = "node_stats_widget_snapshot_v1"
+    static let widgetKind = "NodeStatsTrafficWidget"
+
+    static let allUsersID = "__ALL__"
+
+    /// 后台自动刷新间隔：30 分钟（兼顾 iOS WidgetKit 每日预算与数据时效）
+    static let autoRefreshIntervalMinutes = 30
+    /// 网络临时失败时的重试间隔：15 分钟
+    static let retryIntervalMinutes = 15
+}
+
+struct WidgetPoolSnapshot: Codable, Identifiable, Equatable {
+    var id: String { server }
+
+    let server: String
+    let shortLabel: String
+    let usedGB: Double
+    let totalGB: Double
+    let remainingGB: Double
+    let daysLeft: Int
+    let throttled: Bool
+
+    var percentage: Double {
+        guard totalGB > 0 else { return 0 }
+        return min(100, max(0, (usedGB / totalGB) * 100))
+    }
+
+    static let previewPools: [WidgetPoolSnapshot] = [
+        WidgetPoolSnapshot(server: "main", shortLabel: "日本主力", usedGB: 412.68, totalGB: 2048, remainingGB: 1635.32, daysLeft: 30, throttled: false),
+        WidgetPoolSnapshot(server: "night", shortLabel: "临时节点", usedGB: 238.15, totalGB: 1024, remainingGB: 785.85, daysLeft: 29, throttled: false),
+        WidgetPoolSnapshot(server: "vultr", shortLabel: "店内 Vultr", usedGB: 684.50, totalGB: 2048, remainingGB: 1363.50, daysLeft: 20, throttled: false)
+    ]
+}
+
+struct WidgetDeviceActivity: Codable, Identifiable, Equatable {
+    var id: String { deviceID }
+
+    let deviceID: String
+    let displayName: String
+    let todayMainGB: Double
+    let online: Bool
+}
+
+struct WidgetUserSummary: Codable, Identifiable, Equatable {
+    var id: String { username }
+
+    /// 真实用户名，或 `WidgetConstants.allUsersID` 表示全部用户
+    let username: String
+    let displayName: String
+    let todayMainGB: Double
+    let onlineDevices: Int
+    let totalDevices: Int
+    let topDevices: [WidgetDeviceActivity]
+
+    var avatarInitial: String {
+        if username == WidgetConstants.allUsersID {
+            return "全"
+        }
+        return String(displayName.prefix(1)).uppercased()
+    }
+
+    static let previewUsers: [WidgetUserSummary] = [
+        WidgetUserSummary(
+            username: "xiaowang",
+            displayName: "xiaowang",
+            todayMainGB: 2.24,
+            onlineDevices: 2,
+            totalDevices: 7,
+            topDevices: [
+                WidgetDeviceActivity(deviceID: "dev-01", displayName: "Mac-M6", todayMainGB: 1.24, online: true),
+                WidgetDeviceActivity(deviceID: "dev-03", displayName: "iPhone 15pro", todayMainGB: 0.58, online: true)
+            ]
+        ),
+        WidgetUserSummary(
+            username: WidgetConstants.allUsersID,
+            displayName: "全部用户",
+            todayMainGB: 3.21,
+            onlineDevices: 5,
+            totalDevices: 15,
+            topDevices: [
+                WidgetDeviceActivity(deviceID: "dev-01", displayName: "Mac-M6", todayMainGB: 1.24, online: true),
+                WidgetDeviceActivity(deviceID: "dev-03", displayName: "iPhone 15pro", todayMainGB: 0.58, online: true)
+            ]
+        )
+    ]
+}
+
+struct WidgetSnapshot: Codable, Equatable {
+    let updatedAt: Date
+    let onlineDevices: Int
+    let totalDevices: Int
+    let pools: [WidgetPoolSnapshot]
+    let users: [WidgetUserSummary]
+    let defaultUsername: String?
+
+    init(
+        updatedAt: Date,
+        onlineDevices: Int,
+        totalDevices: Int,
+        pools: [WidgetPoolSnapshot],
+        users: [WidgetUserSummary] = [],
+        defaultUsername: String? = nil
+    ) {
+        self.updatedAt = updatedAt
+        self.onlineDevices = onlineDevices
+        self.totalDevices = totalDevices
+        self.pools = pools
+        self.users = users
+        self.defaultUsername = defaultUsername
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.updatedAt = try c.decode(Date.self, forKey: .updatedAt)
+        self.onlineDevices = try c.decode(Int.self, forKey: .onlineDevices)
+        self.totalDevices = try c.decode(Int.self, forKey: .totalDevices)
+        self.pools = try c.decode([WidgetPoolSnapshot].self, forKey: .pools)
+        self.users = try c.decodeIfPresent([WidgetUserSummary].self, forKey: .users) ?? []
+        self.defaultUsername = try c.decodeIfPresent(String.self, forKey: .defaultUsername)
+    }
+
+    func pool(for server: String) -> WidgetPoolSnapshot? {
+        pools.first { $0.server == server } ?? pools.first
+    }
+
+    func userSummary(for username: String?) -> WidgetUserSummary? {
+        if let username, let matched = users.first(where: { $0.username == username }) {
+            return matched
+        }
+        if let defaultUsername, let matched = users.first(where: { $0.username == defaultUsername }) {
+            return matched
+        }
+        return users.first
+    }
+
+    static let preview = WidgetSnapshot(
+        updatedAt: Date(),
+        onlineDevices: 5,
+        totalDevices: 15,
+        pools: WidgetPoolSnapshot.previewPools,
+        users: WidgetUserSummary.previewUsers,
+        defaultUsername: "xiaowang"
+    )
+}
+
+enum WidgetDataStore {
+    private static var defaults: UserDefaults? {
+        UserDefaults(suiteName: WidgetConstants.appGroupID)
+    }
+
+    static func save(_ snapshot: WidgetSnapshot) {
+        guard let defaults else { return }
+        if let data = try? JSONEncoder().encode(snapshot) {
+            defaults.set(data, forKey: WidgetConstants.snapshotKey)
+        }
+    }
+
+    static func load() -> WidgetSnapshot? {
+        guard let defaults,
+              let data = defaults.data(forKey: WidgetConstants.snapshotKey) else {
+            return nil
+        }
+        return try? JSONDecoder().decode(WidgetSnapshot.self, from: data)
+    }
+
+    static func clear() {
+        defaults?.removeObject(forKey: WidgetConstants.snapshotKey)
+    }
+}
+
+/// 在 App Group 私有容器内安全共享 session Cookie 值（不依赖固定 TeamID 前缀，兼容模拟器与自签）。
+/// 使用 iOS 文件保护属性 `.completeUntilFirstUserAuthentication`，锁屏解锁后后台小组件仍可读取。
+enum SharedSessionStore {
+    private static var fileURL: URL? {
+        FileManager.default
+            .containerURL(forSecurityApplicationGroupIdentifier: WidgetConstants.appGroupID)?
+            .appendingPathComponent(".session_token", isDirectory: false)
+    }
+
+    static func save(sessionValue: String) {
+        guard let url = fileURL, !sessionValue.isEmpty else { return }
+        let data = Data(sessionValue.utf8)
+        try? data.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+    }
+
+    static func load() -> String? {
+        guard let url = fileURL,
+              let data = try? Data(contentsOf: url),
+              let value = String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !value.isEmpty else {
+            return nil
+        }
+        return value
+    }
+
+    static func clear() {
+        guard let url = fileURL else { return }
+        try? FileManager.default.removeItem(at: url)
+    }
+}

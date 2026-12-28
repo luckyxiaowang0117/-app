@@ -1,0 +1,21 @@
+# macOS / Xcode
+.DS_Store
+DerivedData/
+*.xcuserdata/
+*.xcworkspace/xcuserdata/
+*.xcodeproj/xcuserdata/
+*.xcodeproj/project.xcworkspace/xcuserdata/
+*.moved-aside
+*.hmap
+*.xccheckout
+
+# Build & Release Artifacts
+NodeStats/build/
+build/
+*.ipa
+*.xcarchive
+*.dSYM.zip
+*.dSYM
+
+# Sensitive / Backend reference files (do NOT commit)
+节点流量统计-app.py

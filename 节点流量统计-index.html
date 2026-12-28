@@ -1,0 +1,3426 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="color-scheme" content="dark light">
+<title>节点流量统计</title>
+<style>
+  /* ===== Design Tokens (Swiss Minimal Telemetry) ===== */
+  :root {
+    --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+
+    --radius-xl: 20px;
+    --radius-lg: 16px;
+    --radius-md: 10px;
+    --radius-sm: 6px;
+    --radius-pill: 9999px;
+
+    --ease-out: cubic-bezier(0.2, 0, 0, 1);
+    --t-fast: 140ms;
+    --t-base: 180ms;
+
+    /* Dark Theme (Default) */
+    --bg: #0b0f14;
+    --bg-elevated: #121821;
+    --bg-subtle: #18202c;
+    --bg-hover: #202a38;
+    --bg-header: rgba(11, 15, 20, 0.84);
+    --bg-backdrop: rgba(3, 6, 10, 0.68);
+
+    --text: #f1f5f9;
+    --text-secondary: #9fb0c4;
+    --text-muted: #78899e;
+
+    --border: rgba(255, 255, 255, 0.08);
+    --border-strong: rgba(255, 255, 255, 0.15);
+
+    --accent: #2dd4bf;
+    --accent-hover: #5eead4;
+    --accent-soft: rgba(45, 212, 191, 0.13);
+    --accent-text: #042f2e;
+    --bar-fill: linear-gradient(90deg, #0d9488 0%, #2dd4bf 100%);
+
+    --online: #22c55e;
+    --online-soft: rgba(34, 197, 94, 0.14);
+    --offline: #64748b;
+
+    --warning: #f59e0b;
+    --warning-soft: rgba(245, 158, 11, 0.14);
+    --warning-bar: linear-gradient(90deg, #d97706 0%, #f59e0b 100%);
+
+    --danger: #ef4444;
+    --danger-hover: #f87171;
+    --danger-soft: rgba(239, 68, 68, 0.14);
+    --danger-text: #ffffff;
+    --danger-bar: linear-gradient(90deg, #dc2626 0%, #ef4444 100%);
+
+    --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.28), 0 8px 24px rgba(0, 0, 0, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+    --shadow-modal: 0 4px 12px rgba(0, 0, 0, 0.36), 0 24px 60px rgba(0, 0, 0, 0.56), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    --shadow-toast: 0 8px 28px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(255, 255, 255, 0.08);
+  }
+
+  [data-theme="light"] {
+    --bg: #f3f5f8;
+    --bg-elevated: #ffffff;
+    --bg-subtle: #edf1f5;
+    --bg-hover: #e2e8f0;
+    --bg-header: rgba(243, 245, 248, 0.86);
+    --bg-backdrop: rgba(15, 23, 42, 0.44);
+
+    --text: #0f172a;
+    --text-secondary: #475569;
+    --text-muted: #64748b;
+
+    --border: rgba(15, 23, 42, 0.08);
+    --border-strong: rgba(15, 23, 42, 0.16);
+
+    --accent: #0f766e;
+    --accent-hover: #0d9488;
+    --accent-soft: rgba(15, 118, 110, 0.10);
+    --accent-text: #ffffff;
+    --bar-fill: linear-gradient(90deg, #0f766e 0%, #14b8a6 100%);
+
+    --online: #16a34a;
+    --online-soft: rgba(22, 163, 74, 0.12);
+    --offline: #94a3b8;
+
+    --warning: #b45309;
+    --warning-soft: rgba(217, 119, 6, 0.12);
+    --warning-bar: linear-gradient(90deg, #b45309 0%, #f59e0b 100%);
+
+    --danger: #dc2626;
+    --danger-hover: #b91c1c;
+    --danger-soft: rgba(220, 38, 38, 0.10);
+    --danger-text: #ffffff;
+    --danger-bar: linear-gradient(90deg, #b91c1c 0%, #ef4444 100%);
+
+    --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04), 0 6px 20px rgba(15, 23, 42, 0.05), 0 0 0 1px rgba(15, 23, 42, 0.05);
+    --shadow-modal: 0 4px 12px rgba(15, 23, 42, 0.08), 0 24px 56px rgba(15, 23, 42, 0.18), 0 0 0 1px rgba(15, 23, 42, 0.06);
+    --shadow-toast: 0 10px 30px rgba(15, 23, 42, 0.14), 0 0 0 1px rgba(15, 23, 42, 0.08);
+  }
+
+  /* ===== Base Reset ===== */
+  *, *::before, *::after {
+    box-sizing: border-box;
+  }
+
+  html {
+    font-family: var(--font-sans);
+    font-size: 16px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    -webkit-text-size-adjust: 100%;
+    background-color: var(--bg);
+    color: var(--text);
+  }
+
+  body {
+    margin: 0;
+    min-height: 100dvh;
+    background-color: var(--bg);
+    color: var(--text);
+    overflow-x: hidden;
+  }
+
+  h1, h2, h3, h4, p {
+    margin: 0;
+  }
+
+  h1, h2, h3 {
+    text-wrap: balance;
+    letter-spacing: -0.015em;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+
+  button, input, select {
+    font: inherit;
+    color: inherit;
+  }
+
+  button {
+    cursor: pointer;
+    border: none;
+    background: none;
+    padding: 0;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  button:disabled, input:disabled, select:disabled {
+    cursor: not-allowed;
+    opacity: 0.5;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .hidden {
+    display: none !important;
+  }
+
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  .icon {
+    display: inline-block;
+    width: 18px;
+    height: 18px;
+    flex-shrink: 0;
+    vertical-align: middle;
+  }
+
+  .icon-sm {
+    width: 15px;
+    height: 15px;
+  }
+
+  .icon-lg {
+    width: 22px;
+    height: 22px;
+  }
+
+  @keyframes spin {
+    to { transform: rotate(360deg); }
+  }
+
+  .spin {
+    animation: spin 0.75s linear infinite;
+  }
+
+  @keyframes shimmer {
+    0% { background-position: 200% 0; }
+    100% { background-position: -200% 0; }
+  }
+
+  .skeleton {
+    border-radius: var(--radius-sm);
+    background: linear-gradient(90deg, var(--bg-subtle) 25%, var(--bg-hover) 50%, var(--bg-subtle) 75%);
+    background-size: 200% 100%;
+    animation: shimmer 1.4s ease-in-out infinite;
+  }
+
+  /* ===== Buttons ===== */
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 38px;
+    padding: 0 14px;
+    border-radius: var(--radius-md);
+    font-size: 14px;
+    font-weight: 500;
+    line-height: 1;
+    white-space: nowrap;
+    transition: background-color var(--t-fast) var(--ease-out),
+                border-color var(--t-fast) var(--ease-out),
+                color var(--t-fast) var(--ease-out),
+                opacity var(--t-fast) var(--ease-out),
+                transform var(--t-fast) var(--ease-out);
+  }
+
+  .btn:not(:disabled):active {
+    transform: scale(0.96);
+  }
+
+  .btn-lg {
+    min-height: 44px;
+    padding: 0 18px;
+    font-size: 15px;
+    font-weight: 600;
+  }
+
+  .btn-sm {
+    min-height: 32px;
+    padding: 0 10px;
+    font-size: 13px;
+    border-radius: 8px;
+  }
+
+  .btn-icon {
+    width: 38px;
+    min-height: 38px;
+    padding: 0;
+  }
+
+  .btn-block {
+    width: 100%;
+  }
+
+  .btn-primary {
+    background-color: var(--accent);
+    color: var(--accent-text);
+  }
+
+  .btn-primary:not(:disabled):hover {
+    background-color: var(--accent-hover);
+  }
+
+  .btn-secondary {
+    background-color: var(--bg-subtle);
+    color: var(--text);
+    border: 1px solid var(--border);
+  }
+
+  .btn-secondary:not(:disabled):hover {
+    background-color: var(--bg-hover);
+    border-color: var(--border-strong);
+  }
+
+  .btn-ghost {
+    color: var(--text-secondary);
+  }
+
+  .btn-ghost:not(:disabled):hover {
+    background-color: var(--bg-subtle);
+    color: var(--text);
+  }
+
+  .btn-danger {
+    background-color: var(--danger);
+    color: var(--danger-text);
+  }
+
+  .btn-danger:not(:disabled):hover {
+    background-color: var(--danger-hover);
+  }
+
+  .btn-danger-soft {
+    background-color: transparent;
+    color: var(--danger);
+    border: 1px solid transparent;
+  }
+
+  .btn-danger-soft:not(:disabled):hover {
+    background-color: var(--danger-soft);
+  }
+
+  .btn-accent-soft {
+    background-color: var(--accent-soft);
+    color: var(--accent);
+    transition: background-color var(--t-fast) var(--ease-out),
+                color var(--t-fast) var(--ease-out),
+                opacity var(--t-fast) var(--ease-out),
+                transform var(--t-fast) var(--ease-out),
+                filter var(--t-fast) var(--ease-out);
+  }
+
+  .btn-accent-soft:not(:disabled):hover {
+    filter: brightness(1.08);
+  }
+
+  /* ===== Form Controls ===== */
+  .field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .field + .field {
+    margin-top: 14px;
+  }
+
+  .field-label {
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--text-secondary);
+  }
+
+  .input-wrap {
+    position: relative;
+    display: flex;
+    align-items: center;
+  }
+
+  .input, .select {
+    width: 100%;
+    min-height: 44px;
+    padding: 0 12px;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border-strong);
+    background-color: var(--bg-subtle);
+    color: var(--text);
+    font-size: 15px;
+    transition: border-color var(--t-fast) var(--ease-out),
+                background-color var(--t-fast) var(--ease-out),
+                box-shadow var(--t-fast) var(--ease-out);
+  }
+
+  .input::placeholder {
+    color: var(--text-muted);
+  }
+
+  .input:focus, .select:focus {
+    outline: none;
+    border-color: var(--accent);
+    background-color: var(--bg-elevated);
+    box-shadow: 0 0 0 3px var(--accent-soft);
+  }
+
+  .input-has-toggle {
+    padding-right: 44px;
+  }
+
+  .input-toggle {
+    position: absolute;
+    right: 4px;
+    width: 36px;
+    height: 36px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 8px;
+    color: var(--text-muted);
+    transition: color var(--t-fast) var(--ease-out), background-color var(--t-fast) var(--ease-out);
+  }
+
+  .input-toggle:hover {
+    color: var(--text);
+    background-color: var(--bg-hover);
+  }
+
+  .select {
+    -webkit-appearance: none;
+    -moz-appearance: none;
+    appearance: none;
+    padding: 8px 34px 8px 12px;
+    line-height: 1.3;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2378899e' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 10px center;
+    background-size: 16px 16px;
+    cursor: pointer;
+  }
+
+  .select::picker-icon {
+    display: none;
+  }
+
+  .select-compact {
+    min-height: 36px;
+    padding: 6px 30px 6px 11px;
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1.3;
+    width: auto;
+    border-color: var(--border);
+    background-color: var(--bg-elevated);
+  }
+
+  .form-error {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    margin-top: 14px;
+    padding: 10px 12px;
+    border-radius: var(--radius-md);
+    background-color: var(--danger-soft);
+    color: var(--danger);
+    font-size: 13px;
+    line-height: 1.45;
+  }
+
+  .form-error .icon {
+    margin-top: 1px;
+  }
+
+  .form-hint {
+    margin-top: 10px;
+    font-size: 12px;
+    color: var(--text-muted);
+    line-height: 1.5;
+  }
+
+  /* ===== Badges ===== */
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 8px;
+    border-radius: var(--radius-pill);
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 1.4;
+    white-space: nowrap;
+  }
+
+  .badge-accent {
+    background-color: var(--accent-soft);
+    color: var(--accent);
+  }
+
+  .badge-muted {
+    background-color: var(--bg-subtle);
+    color: var(--text-secondary);
+  }
+
+  .badge-online {
+    background-color: var(--online-soft);
+    color: var(--online);
+  }
+
+  .badge-warning {
+    background-color: var(--warning-soft);
+    color: var(--warning);
+  }
+
+  .badge-danger {
+    background-color: var(--danger-soft);
+    color: var(--danger);
+  }
+
+  .status-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+
+  .status-dot-online {
+    background-color: var(--online);
+    box-shadow: 0 0 0 3px var(--online-soft);
+  }
+
+  .status-dot-offline {
+    background-color: var(--offline);
+  }
+
+  /* ===== Demo Banner ===== */
+  .demo-bar {
+    background-color: var(--accent-soft);
+    border-bottom: 1px solid var(--border);
+    padding: 8px 16px;
+    font-size: 12px;
+    color: var(--text);
+  }
+
+  .demo-bar-inner {
+    max-width: 960px;
+    margin: 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 12px;
+    flex-wrap: wrap;
+  }
+
+  .demo-label {
+    font-weight: 600;
+    color: var(--accent);
+    white-space: nowrap;
+  }
+
+  .demo-links {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex-wrap: wrap;
+  }
+
+  .demo-chip {
+    padding: 3px 9px;
+    border-radius: var(--radius-pill);
+    font-size: 12px;
+    color: var(--text-secondary);
+    background-color: var(--bg-elevated);
+    border: 1px solid var(--border);
+    transition: background-color var(--t-fast) var(--ease-out), color var(--t-fast) var(--ease-out), border-color var(--t-fast) var(--ease-out);
+  }
+
+  .demo-chip:hover {
+    color: var(--text);
+    border-color: var(--border-strong);
+  }
+
+  .demo-chip.active {
+    background-color: var(--accent);
+    color: var(--accent-text);
+    border-color: transparent;
+    font-weight: 600;
+  }
+
+  /* ===== Auth & Boot Layout ===== */
+  .auth-shell {
+    min-height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 24px 16px;
+    position: relative;
+  }
+
+  .has-demo .auth-shell {
+    min-height: calc(100dvh - 42px);
+  }
+
+  .auth-theme-btn {
+    position: absolute;
+    top: max(16px, env(safe-area-inset-top));
+    right: max(16px, env(safe-area-inset-right));
+  }
+
+  .auth-card {
+    width: 100%;
+    max-width: 392px;
+    padding: 28px 24px 24px;
+    border-radius: var(--radius-xl);
+    background-color: var(--bg-elevated);
+    box-shadow: var(--shadow-card);
+  }
+
+  .brand-mark {
+    width: 38px;
+    height: 38px;
+    border-radius: 10px;
+    background-color: var(--accent-soft);
+    color: var(--accent);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+
+  .brand-mark-sm {
+    width: 32px;
+    height: 32px;
+    border-radius: 9px;
+  }
+
+  .auth-header {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-bottom: 22px;
+  }
+
+  .auth-title {
+    font-size: 20px;
+    font-weight: 600;
+    line-height: 1.25;
+  }
+
+  .auth-subtitle {
+    font-size: 13px;
+    color: var(--text-secondary);
+    line-height: 1.5;
+  }
+
+  .auth-submit {
+    margin-top: 20px;
+  }
+
+  .auth-footer {
+    margin-top: 16px;
+    text-align: center;
+    font-size: 12px;
+    color: var(--text-muted);
+  }
+
+  .auth-footer-actions {
+    margin-top: 12px;
+    display: flex;
+    justify-content: center;
+    gap: 8px;
+  }
+
+  .boot-box {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 14px;
+    color: var(--text-secondary);
+    font-size: 14px;
+    text-align: center;
+    max-width: 320px;
+  }
+
+  /* ===== Main App Shell ===== */
+  .app-header {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    background-color: var(--bg-header);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--border);
+    padding-top: env(safe-area-inset-top);
+  }
+
+  .app-header-inner {
+    max-width: 960px;
+    margin: 0 auto;
+    padding: 10px 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .header-left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+
+  .header-title-wrap {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  .header-title {
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 1.25;
+    white-space: nowrap;
+  }
+
+  .header-user {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    color: var(--text-secondary);
+    margin-top: 1px;
+    min-width: 0;
+  }
+
+  .header-username {
+    font-weight: 500;
+    color: var(--text);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .header-user .badge {
+    font-size: 11px;
+    padding: 1px 6px;
+  }
+
+  .header-actions {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+  }
+
+  .header-btn-text {
+    display: none;
+  }
+
+  .app-main {
+    max-width: 960px;
+    margin: 0 auto;
+    padding: 18px 16px calc(32px + env(safe-area-inset-bottom));
+  }
+
+  /* ===== Segmented Tabs ===== */
+  .tabs {
+    display: inline-flex;
+    padding: 3px;
+    border-radius: 11px;
+    background-color: var(--bg-subtle);
+    border: 1px solid var(--border);
+    margin-bottom: 18px;
+    width: 100%;
+  }
+
+  .tab-btn {
+    flex: 1;
+    min-height: 36px;
+    padding: 0 14px;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--text-secondary);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    transition: background-color var(--t-fast) var(--ease-out),
+                color var(--t-fast) var(--ease-out),
+                box-shadow var(--t-fast) var(--ease-out),
+                transform var(--t-fast) var(--ease-out);
+  }
+
+  .tab-btn:active {
+    transform: scale(0.98);
+  }
+
+  .tab-btn.active {
+    background-color: var(--bg-elevated);
+    color: var(--text);
+    font-weight: 600;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+  }
+
+  [data-theme="light"] .tab-btn.active {
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.10);
+  }
+
+  /* ===== Toolbar ===== */
+  .toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 16px;
+  }
+
+  .toolbar-left {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    flex-wrap: wrap;
+  }
+
+  .toolbar-title {
+    font-size: 16px;
+    font-weight: 600;
+  }
+
+  .toolbar-right {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+
+  /* ===== Cards & Summary ===== */
+  .card {
+    background-color: var(--bg-elevated);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-card);
+  }
+
+  .summary-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    margin-bottom: 22px;
+  }
+
+  .summary-grid-user {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .kpi-card {
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .kpi-card-wide {
+    grid-column: 1 / -1;
+    padding: 18px;
+    gap: 12px;
+  }
+
+  .kpi-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .kpi-label {
+    font-size: 13px;
+    color: var(--text-secondary);
+    font-weight: 500;
+  }
+
+  .kpi-value-row {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  .kpi-value {
+    font-size: 26px;
+    font-weight: 700;
+    line-height: 1.1;
+    letter-spacing: -0.02em;
+  }
+
+  .kpi-card-wide .kpi-value {
+    font-size: 30px;
+  }
+
+  .kpi-unit {
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--text-secondary);
+  }
+
+  .kpi-sub {
+    font-size: 12px;
+    color: var(--text-muted);
+    line-height: 1.4;
+  }
+
+  .pool-bar-track {
+    width: 100%;
+    height: 8px;
+    border-radius: var(--radius-pill);
+    background-color: var(--bg-subtle);
+    overflow: hidden;
+  }
+
+  .pool-bar-fill {
+    height: 100%;
+    border-radius: var(--radius-pill);
+    background: var(--bar-fill);
+    transition: width 360ms var(--ease-out);
+  }
+
+  .pool-bar-fill.is-warning {
+    background: var(--warning-bar);
+  }
+
+  .pool-bar-fill.is-danger {
+    background: var(--danger-bar);
+  }
+
+  .pool-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 12px;
+    color: var(--text-secondary);
+  }
+
+  /* ===== List Controls ===== */
+  .section-bar {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-bottom: 12px;
+  }
+
+  .section-bar-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .section-heading {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 15px;
+    font-weight: 600;
+  }
+
+  .filter-scroll {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    overflow-x: auto;
+    padding-bottom: 2px;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+
+  .filter-scroll::-webkit-scrollbar {
+    display: none;
+  }
+
+  .pill-btn {
+    min-height: 32px;
+    padding: 0 12px;
+    border-radius: var(--radius-pill);
+    font-size: 13px;
+    font-weight: 500;
+    white-space: nowrap;
+    color: var(--text-secondary);
+    background-color: var(--bg-elevated);
+    border: 1px solid var(--border);
+    flex-shrink: 0;
+    transition: background-color var(--t-fast) var(--ease-out),
+                color var(--t-fast) var(--ease-out),
+                border-color var(--t-fast) var(--ease-out),
+                transform var(--t-fast) var(--ease-out);
+  }
+
+  .pill-btn:active {
+    transform: scale(0.96);
+  }
+
+  .pill-btn:hover {
+    color: var(--text);
+    border-color: var(--border-strong);
+  }
+
+  .pill-btn.active {
+    background-color: var(--accent-soft);
+    color: var(--accent);
+    border-color: transparent;
+    font-weight: 600;
+  }
+
+  /* ===== Device List ===== */
+  .device-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  .device-card {
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-width: 0;
+    transition: opacity var(--t-base) var(--ease-out), box-shadow var(--t-fast) var(--ease-out);
+  }
+
+  .device-card.is-disabled {
+    opacity: 0.62;
+  }
+
+  .device-card.is-disabled .device-bar-fill {
+    background: var(--offline);
+  }
+
+  .device-top {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .device-id-group {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    flex-wrap: wrap;
+  }
+
+  .device-name {
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 1.3;
+    word-break: break-word;
+  }
+
+  .device-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    color: var(--text-muted);
+    white-space: nowrap;
+    flex-shrink: 0;
+    padding-top: 2px;
+  }
+
+  .device-status.is-online {
+    color: var(--online);
+    font-weight: 500;
+  }
+
+  .device-metrics {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+
+  .device-month {
+    display: flex;
+    align-items: baseline;
+    gap: 4px;
+  }
+
+  .device-month-num {
+    font-size: 24px;
+    font-weight: 700;
+    line-height: 1.05;
+    letter-spacing: -0.02em;
+  }
+
+  .device-month-unit {
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--text-secondary);
+  }
+
+  .device-breakdown {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 2px;
+    font-size: 12px;
+    color: var(--text-secondary);
+    text-align: right;
+  }
+
+  .device-updown {
+    color: var(--text-muted);
+    font-size: 11.5px;
+  }
+
+  .device-bar-track {
+    width: 100%;
+    height: 6px;
+    border-radius: var(--radius-pill);
+    background-color: var(--bg-subtle);
+    overflow: hidden;
+  }
+
+  .device-bar-fill {
+    height: 100%;
+    border-radius: var(--radius-pill);
+    background: var(--bar-fill);
+    transition: width 320ms var(--ease-out);
+  }
+
+  .device-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 4px;
+    padding-top: 10px;
+    margin-top: 2px;
+    border-top: 1px solid var(--border);
+    flex-wrap: wrap;
+  }
+
+  .device-actions .btn-sm,
+  .user-actions .btn-sm {
+    font-size: 12.5px;
+    padding: 0 10px;
+    min-height: 36px;
+  }
+
+  /* ===== User Management ===== */
+  .user-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .user-card {
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .user-card.is-disabled {
+    opacity: 0.68;
+  }
+
+  .user-row-main {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .user-identity {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .user-name-line {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  .user-name {
+    font-size: 15px;
+    font-weight: 600;
+  }
+
+  .user-badges {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  .user-stats {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 2px;
+    flex-shrink: 0;
+    text-align: right;
+  }
+
+  .user-usage {
+    font-size: 16px;
+    font-weight: 600;
+  }
+
+  .user-dev-count {
+    font-size: 12px;
+    color: var(--text-muted);
+  }
+
+  .user-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 4px;
+    padding-top: 10px;
+    border-top: 1px solid var(--border);
+    flex-wrap: wrap;
+  }
+
+  /* ===== State Boxes & Footer ===== */
+  .state-card {
+    padding: 40px 20px;
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    color: var(--text-secondary);
+    font-size: 14px;
+  }
+
+  .state-icon {
+    width: 42px;
+    height: 42px;
+    border-radius: 12px;
+    background-color: var(--bg-subtle);
+    color: var(--text-muted);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .state-icon.is-error {
+    background-color: var(--danger-soft);
+    color: var(--danger);
+  }
+
+  .app-footer {
+    margin-top: 24px;
+    padding-top: 14px;
+    border-top: 1px solid var(--border);
+    text-align: center;
+    font-size: 12px;
+    color: var(--text-muted);
+    line-height: 1.6;
+  }
+
+  /* ===== Modal ===== */
+  .modal-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 50;
+    background-color: var(--bg-backdrop);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    opacity: 0;
+    transition: opacity var(--t-fast) var(--ease-out);
+  }
+
+  .modal-overlay.is-open {
+    opacity: 1;
+  }
+
+  .modal-dialog {
+    width: 100%;
+    max-width: 420px;
+    background-color: var(--bg-elevated);
+    border-radius: var(--radius-xl);
+    box-shadow: var(--shadow-modal);
+    padding: 22px 22px 20px;
+    transform: translateY(8px) scale(0.97);
+    transition: transform var(--t-base) var(--ease-out);
+  }
+
+  .modal-overlay.is-open .modal-dialog {
+    transform: translateY(0) scale(1);
+  }
+
+  .modal-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 12px;
+  }
+
+  .modal-title {
+    font-size: 17px;
+    font-weight: 600;
+  }
+
+  .modal-close {
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--text-muted);
+    transition: background-color var(--t-fast) var(--ease-out), color var(--t-fast) var(--ease-out);
+  }
+
+  .modal-close:hover {
+    background-color: var(--bg-subtle);
+    color: var(--text);
+  }
+
+  .modal-desc {
+    font-size: 14px;
+    color: var(--text-secondary);
+    line-height: 1.6;
+  }
+
+  .modal-note {
+    margin-top: 10px;
+    padding: 10px 12px;
+    border-radius: var(--radius-md);
+    background-color: var(--warning-soft);
+    color: var(--warning);
+    font-size: 12.5px;
+    line-height: 1.5;
+  }
+
+  .modal-note-muted {
+    background-color: var(--bg-subtle);
+    color: var(--text-secondary);
+  }
+
+  .modal-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 20px;
+  }
+
+  /* ===== Toast ===== */
+  .toast-wrap {
+    position: fixed;
+    left: 50%;
+    bottom: max(20px, env(safe-area-inset-bottom));
+    transform: translateX(-50%);
+    z-index: 60;
+    width: calc(100% - 32px);
+    max-width: 420px;
+    pointer-events: none;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .toast {
+    pointer-events: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 11px 16px;
+    border-radius: 12px;
+    background-color: var(--bg-elevated);
+    color: var(--text);
+    box-shadow: var(--shadow-toast);
+    font-size: 13.5px;
+    line-height: 1.45;
+    opacity: 0;
+    transform: translateY(10px) scale(0.98);
+    transition: opacity var(--t-base) var(--ease-out), transform var(--t-base) var(--ease-out);
+  }
+
+  .toast.is-open {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+
+  .toast-success .toast-icon {
+    color: var(--online);
+  }
+
+  .toast-error .toast-icon {
+    color: var(--danger);
+  }
+
+  /* ===== Desktop Responsive ===== */
+  @media (min-width: 640px) {
+    .app-header-inner {
+      padding: 12px 24px;
+    }
+
+    .app-main {
+      padding: 24px 24px 40px;
+    }
+
+    .header-title-wrap {
+      flex-direction: row;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .header-user {
+      margin-top: 0;
+      padding-left: 12px;
+      border-left: 1px solid var(--border);
+    }
+
+    .header-btn-text {
+      display: inline;
+    }
+
+    .header-actions .btn-icon-responsive {
+      width: auto;
+      padding: 0 12px;
+    }
+
+    .tabs {
+      width: auto;
+    }
+
+    .tab-btn {
+      flex: initial;
+      min-width: 112px;
+    }
+
+    .summary-grid {
+      grid-template-columns: 1.6fr 1fr 1fr;
+    }
+
+    .summary-grid .kpi-card-wide {
+      grid-column: auto;
+    }
+
+    .summary-grid-user {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .summary-grid-user .kpi-card-wide {
+      grid-column: auto;
+    }
+
+    .device-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+    }
+
+    .user-card {
+      flex-direction: row;
+      align-items: center;
+      justify-content: space-between;
+      padding: 14px 18px;
+    }
+
+    .user-row-main {
+      flex: 1;
+      align-items: center;
+      gap: 20px;
+    }
+
+    .user-identity {
+      flex-direction: row;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px 10px;
+      flex: 1;
+      min-width: 0;
+    }
+
+    .device-actions .btn-sm,
+    .user-actions .btn-sm {
+      min-height: 32px;
+    }
+
+    .user-stats {
+      flex-direction: row;
+      align-items: baseline;
+      gap: 16px;
+      min-width: 160px;
+      justify-content: flex-end;
+    }
+
+    .user-actions {
+      padding-top: 0;
+      border-top: none;
+      flex-shrink: 0;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+</style>
+</head>
+<body>
+  <div id="demo-bar" class="demo-bar hidden" role="region" aria-label="预览模式切换"></div>
+  <div id="app"></div>
+  <div id="modal-root"></div>
+  <div id="toast-root" class="toast-wrap" aria-live="polite" aria-atomic="true"></div>
+
+<script>
+(function () {
+  "use strict";
+
+  /* ===== Inline SVG Icons (1.75px stroke, currentColor) ===== */
+  const ICONS = {
+    activity: '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>',
+    refresh: '<svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>',
+    sun: '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>',
+    moon: '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>',
+    key: '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6"/><path d="m15.5 7.5 3 3L22 7l-3-3"/></svg>',
+    logout: '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" x2="9" y1="12" y2="12"/></svg>',
+    eye: '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>',
+    eyeOff: '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" x2="22" y1="2" y2="22"/></svg>',
+    alert: '<svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" x2="12" y1="8" y2="12"/><line x1="12" x2="12.01" y1="16" y2="16"/></svg>',
+    check: '<svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg>',
+    close: '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>',
+    edit: '<svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>',
+    users: '<svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>',
+    plus: '<svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg>',
+    barChart: '<svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" x2="12" y1="20" y2="10"/><line x1="18" x2="18" y1="20" y2="4"/><line x1="6" x2="6" y1="20" y2="16"/></svg>',
+    spinner: '<svg class="icon icon-lg spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg>',
+    lock: '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>',
+    inbox: '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></svg>',
+    arrowLeft: '<svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg>'
+  };
+
+  /* ===== Utilities ===== */
+  function esc(val) {
+    return String(val == null ? "" : val)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  function formatTrafficParts(gbVal) {
+    const n = Number(gbVal) || 0;
+    if (n > 0 && n < 0.01) {
+      const mb = n * 1024;
+      return {
+        num: mb < 1 ? mb.toFixed(2) : mb.toFixed(1),
+        unit: "MB"
+      };
+    }
+    return {
+      num: n.toLocaleString("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
+      unit: "GB"
+    };
+  }
+
+  function formatTraffic(gbVal) {
+    const p = formatTrafficParts(gbVal);
+    return p.num + " " + p.unit;
+  }
+
+  function formatPoolGb(gbVal) {
+    const n = Number(gbVal) || 0;
+    if (Number.isInteger(n)) {
+      return n.toLocaleString("zh-CN") + " GB";
+    }
+    return n.toLocaleString("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " GB";
+  }
+
+  function formatRelativeTime(isoStr) {
+    if (!isoStr) return "从未在线";
+    const ts = Date.parse(isoStr);
+    if (Number.isNaN(ts)) return String(isoStr);
+    const diffMs = Date.now() - ts;
+    if (diffMs < 60 * 1000) return "刚刚";
+    const diffMin = Math.floor(diffMs / 60000);
+    if (diffMin < 60) return diffMin + " 分钟前";
+    const diffHour = Math.floor(diffMin / 60);
+    if (diffHour < 24) return diffHour + " 小时前";
+    const d = new Date(ts);
+    const now = new Date();
+    if (d.getFullYear() === now.getFullYear()) {
+      return (d.getMonth() + 1) + " 月 " + d.getDate() + " 日";
+    }
+    return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+  }
+
+  function getCurrentMonthStr() {
+    const now = new Date();
+    return now.getFullYear() + "-" + String(now.getMonth() + 1).padStart(2, "0");
+  }
+
+  function formatMonthLabel(ym, isLatest) {
+    if (!ym || !/^\d{4}-\d{2}$/.test(ym)) return ym || "";
+    const parts = ym.split("-");
+    const base = parts[0] + " 年 " + parseInt(parts[1], 10) + " 月";
+    return isLatest ? base + "（本月）" : base;
+  }
+
+  function formatCountdown(ms) {
+    const totalSec = Math.max(0, Math.ceil(ms / 1000));
+    const min = Math.floor(totalSec / 60);
+    const sec = totalSec % 60;
+    if (min >= 60) {
+      const hr = Math.floor(min / 60);
+      const rm = min % 60;
+      return hr + ":" + String(rm).padStart(2, "0") + ":" + String(sec).padStart(2, "0");
+    }
+    return String(min).padStart(2, "0") + ":" + String(sec).padStart(2, "0");
+  }
+
+  /* ===== Theme Management ===== */
+  function loadTheme() {
+    try {
+      const saved = localStorage.getItem("node_stats_theme");
+      if (saved === "light" || saved === "dark") return saved;
+    } catch (_) {}
+    return "dark";
+  }
+
+  function applyTheme(theme) {
+    state.theme = theme;
+    document.documentElement.setAttribute("data-theme", theme);
+    try {
+      localStorage.setItem("node_stats_theme", theme);
+    } catch (_) {}
+    document.querySelectorAll("[data-action='toggle-theme']").forEach(function (btn) {
+      btn.innerHTML = theme === "dark" ? ICONS.sun : ICONS.moon;
+      btn.setAttribute("aria-label", theme === "dark" ? "切换浅色模式" : "切换深色模式");
+      btn.setAttribute("title", theme === "dark" ? "切换浅色模式" : "切换深色模式");
+    });
+  }
+
+  /* ===== Demo / Preview Mock Data ===== */
+  const DEMO_MODE = (function () {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const v = params.get("demo");
+      if (["admin", "user", "login", "locked", "force-pw"].indexOf(v) !== -1) return v;
+    } catch (_) {}
+    return null;
+  })();
+
+  function agoIso(minutesAgo) {
+    return new Date(Date.now() - minutesAgo * 60000).toISOString();
+  }
+
+  function buildDemoMonths() {
+    const res = [];
+    const now = new Date();
+    for (let i = 0; i < 12; i++) {
+      const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+      res.push(d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0"));
+    }
+    return res;
+  }
+
+  function buildDemoStats(role, month) {
+    const months = buildDemoMonths();
+    const isCurrent = !month || month === months[0];
+    const targetMonth = month || months[0];
+    const factor = isCurrent ? 1 : 0.82;
+
+    const allDevices = [
+      { device_id: "dev-01", name: "Mac-M6", owner: "xiaowang", today_gb: 1.24, month_gb: 38.60, upload_month_gb: 4.10, download_month_gb: 34.50, last_seen: agoIso(0.5), online: true, enabled: true },
+      { device_id: "dev-02", name: "Mac-M4", owner: "xiaowang", today_gb: 0.42, month_gb: 14.20, upload_month_gb: 1.90, download_month_gb: 12.30, last_seen: agoIso(35), online: false, enabled: true },
+      { device_id: "dev-03", name: "iPhone 15pro", owner: "xiaowang", today_gb: 0.28, month_gb: 8.75, upload_month_gb: 0.95, download_month_gb: 7.80, last_seen: agoIso(1.2), online: true, enabled: true },
+      { device_id: "dev-04", name: "iPhone 18pro", owner: "xiaowang", today_gb: 0.19, month_gb: 6.40, upload_month_gb: 0.62, download_month_gb: 5.78, last_seen: agoIso(18), online: false, enabled: true },
+      { device_id: "dev-05", name: "小米 14", owner: "xiaowang", today_gb: 0.00, month_gb: 0.0045, upload_month_gb: 0.001, download_month_gb: 0.0035, last_seen: agoIso(60 * 52), online: false, enabled: true },
+      { device_id: "dev-06", name: "Windows 笔记本", owner: "xiaowang", today_gb: 0.11, month_gb: 5.30, upload_month_gb: 0.70, download_month_gb: 4.60, last_seen: agoIso(60 * 5), online: false, enabled: true },
+      { device_id: "dev-07", name: "Windows 台式", owner: "xiaowang", today_gb: 0.00, month_gb: 1.85, upload_month_gb: 0.25, download_month_gb: 1.60, last_seen: agoIso(60 * 140), online: false, enabled: false },
+
+      { device_id: "dev-08", name: "iPhone 15pro", owner: "LYG", today_gb: 0.36, month_gb: 11.40, upload_month_gb: 1.10, download_month_gb: 10.30, last_seen: agoIso(0.8), online: true, enabled: true },
+      { device_id: "dev-09", name: "Windows 笔记本", owner: "LYG", today_gb: 0.08, month_gb: 3.60, upload_month_gb: 0.40, download_month_gb: 3.20, last_seen: agoIso(60 * 12), online: false, enabled: true },
+
+      { device_id: "dev-10", name: "华为折叠手机", owner: "RMQ", today_gb: 0.32, month_gb: 12.90, upload_month_gb: 1.80, download_month_gb: 11.10, last_seen: agoIso(60 * 11), online: false, enabled: true },
+      { device_id: "dev-11", name: "Windows 台式机1", owner: "RMQ", today_gb: 0.15, month_gb: 9.10, upload_month_gb: 1.05, download_month_gb: 8.05, last_seen: agoIso(1.0), online: true, enabled: true },
+      { device_id: "dev-12", name: "Windows 台式机2", owner: "RMQ", today_gb: 0.00, month_gb: 2.15, upload_month_gb: 0.20, download_month_gb: 1.95, last_seen: agoIso(60 * 78), online: false, enabled: true },
+
+      { device_id: "dev-13", name: "iPhone14pro", owner: "ZJQ", today_gb: 0.06, month_gb: 7.45, upload_month_gb: 0.85, download_month_gb: 6.60, last_seen: agoIso(0.4), online: true, enabled: true },
+      { device_id: "dev-14", name: "Windows 台式机1", owner: "ZJQ", today_gb: 0.00, month_gb: 4.80, upload_month_gb: 0.55, download_month_gb: 4.25, last_seen: agoIso(60 * 29), online: false, enabled: true },
+      { device_id: "dev-15", name: "Windows 台式机2", owner: "ZJQ", today_gb: 0.00, month_gb: 1.90, upload_month_gb: 0.18, download_month_gb: 1.72, last_seen: agoIso(60 * 190), online: false, enabled: true }
+    ].map(function (d) {
+      const m = Number((d.month_gb * factor).toFixed(4));
+      const u = Number((d.upload_month_gb * factor).toFixed(4));
+      const dl = Number((d.download_month_gb * factor).toFixed(4));
+      return {
+        device_id: d.device_id,
+        name: d.name,
+        owner: d.owner,
+        today_gb: isCurrent ? d.today_gb : 0,
+        month_gb: m,
+        upload_month_gb: u,
+        download_month_gb: dl,
+        last_seen: d.last_seen,
+        online: isCurrent ? d.online : false,
+        enabled: d.enabled
+      };
+    });
+
+    const isAdmin = role === "admin";
+    const devices = isAdmin ? allDevices : allDevices.filter(function (d) { return d.owner === "LYG"; });
+    const monthSum = Number(devices.reduce(function (s, d) { return s + d.month_gb; }, 0).toFixed(2));
+    const todaySum = Number(devices.reduce(function (s, d) { return s + d.today_gb; }, 0).toFixed(2));
+    const onlineCnt = devices.filter(function (d) { return d.online; }).length;
+
+    return {
+      username: isAdmin ? "xiaowang" : "LYG",
+      role: role,
+      month: targetMonth,
+      updated_at: agoIso(0.2),
+      pool: (function () {
+        const nowD = new Date();
+        let reset = new Date(nowD.getFullYear(), nowD.getMonth(), 17);
+        if (nowD.getDate() > 17) reset = new Date(nowD.getFullYear(), nowD.getMonth() + 1, 17);
+        return { total_gb: 2048, used_gb: monthSum, baseline_gb: 0, manual_calibrated: false,
+                 reset_date: reset.getFullYear() + "-" + String(reset.getMonth() + 1).padStart(2, "0") + "-17",
+                 days_left: Math.ceil((reset - new Date(nowD.getFullYear(), nowD.getMonth(), nowD.getDate())) / 86400000) };
+      })(),
+      summary: {
+        today_gb: todaySum,
+        month_gb: monthSum,
+        online_devices: onlineCnt,
+        total_devices: devices.length
+      },
+      devices: devices
+    };
+  }
+
+  function buildDemoUsers() {
+    return [
+      { username: "xiaowang", role: "admin", enabled: true, must_change_password: false, device_count: 7, month_gb: 75.10 },
+      { username: "LYG", role: "user", enabled: true, must_change_password: false, device_count: 2, month_gb: 15.00 },
+      { username: "RMQ", role: "user", enabled: true, must_change_password: true, device_count: 3, month_gb: 24.15 },
+      { username: "ZJQ", role: "user", enabled: false, must_change_password: false, device_count: 3, month_gb: 14.15 }
+    ];
+  }
+
+  function demoFetch(path, options) {
+    const method = (options && options.method) || "GET";
+    return new Promise(function (resolve) {
+      setTimeout(function () {
+        if (method === "GET") {
+          if (path === "api/months") {
+            return resolve({ status: 200, data: { months: buildDemoMonths() } });
+          }
+          if (path.indexOf("api/stats") === 0) {
+            const qIdx = path.indexOf("?month=");
+            const month = qIdx !== -1 ? decodeURIComponent(path.slice(qIdx + 7)) : "";
+            const role = state.user ? state.user.role : (DEMO_MODE === "user" ? "user" : "admin");
+            return resolve({ status: 200, data: buildDemoStats(role, month) });
+          }
+          if (path === "api/admin/users") {
+            return resolve({ status: 200, data: buildDemoUsers() });
+          }
+          if (path.indexOf("api/device/subscription?") === 0) {
+            const qIdx = path.indexOf("device_id=");
+            const devId = qIdx !== -1 ? decodeURIComponent(path.slice(qIdx + 10).split("&")[0]) : "dev-demo";
+            return resolve({ status: 200, data: { device_id: devId, path: "/sub/demo-placeholder-" + encodeURIComponent(devId) } });
+          }
+          if (path === "api/me") {
+            if (DEMO_MODE === "admin") return resolve({ status: 200, data: { username: "xiaowang", role: "admin", must_change_password: false } });
+            if (DEMO_MODE === "user") return resolve({ status: 200, data: { username: "LYG", role: "user", must_change_password: false } });
+            if (DEMO_MODE === "force-pw") return resolve({ status: 200, data: { username: "RMQ", role: "user", must_change_password: true } });
+            return resolve({ status: 401, data: { error: "未登录" } });
+          }
+        }
+        if (method === "POST" && path === "api/device/subscription/reset") {
+          let devId = "dev-demo";
+          try {
+            const parsed = JSON.parse((options && options.body) || "{}");
+            if (parsed.device_id) devId = String(parsed.device_id);
+          } catch (_) {}
+          return resolve({ status: 200, data: { device_id: devId, path: "/sub/demo-reset-placeholder-" + encodeURIComponent(devId) } });
+        }
+        return resolve({
+          status: 503,
+          data: { error: "预览模式未连接后端服务，此操作需部署后生效" }
+        });
+      }, 120);
+    });
+  }
+
+  /* ===== API Client ===== */
+  async function apiRequest(path, options, meta) {
+    const opts = Object.assign({
+      method: "GET",
+      credentials: "same-origin",
+      headers: {}
+    }, options || {});
+
+    if (opts.body !== undefined) {
+      opts.headers["Content-Type"] = "application/json";
+      opts.body = JSON.stringify(opts.body);
+    }
+
+    let status = 0;
+    let data = {};
+
+    if (DEMO_MODE) {
+      const mock = await demoFetch(path, opts);
+      status = mock.status;
+      data = mock.data || {};
+    } else {
+      let res;
+      try {
+        res = await fetch(path, opts);
+      } catch (_) {
+        const err = new Error(
+          meta && meta.mayRestart
+            ? "请求中断，可能因节点正在短暂重启。请稍后刷新页面确认操作结果。"
+            : "网络请求失败，请检查网络连接后重试。"
+        );
+        err.status = 0;
+        err.isNetwork = true;
+        throw err;
+      }
+      status = res.status;
+      const text = await res.text();
+      if (text) {
+        try {
+          data = JSON.parse(text);
+        } catch (_) {
+          data = { error: "服务器返回了异常响应（HTTP " + status + "）" };
+        }
+      }
+    }
+
+    if (status === 401 && !(meta && meta.skipAuthRedirect)) {
+      closeModal(true);
+      state.user = null;
+      state.stats = null;
+      state.users = null;
+      state.view = "login";
+      render();
+      const err401 = new Error(data.error || "登录已过期，请重新登录");
+      err401.status = 401;
+      throw err401;
+    }
+
+    if (status === 403 && !(meta && meta.skipForcePwRedirect)) {
+      const mustChange = data.must_change_password === true ||
+        (state.user && state.user.must_change_password) ||
+        /改密|修改初始密码|先修改密码/.test(data.error || "");
+      if (mustChange) {
+        closeModal(true);
+        if (state.user) state.user.must_change_password = true;
+        state.view = "change-password";
+        render();
+      }
+    }
+
+    if (status < 200 || status >= 300) {
+      const err = new Error(data.error || ("请求失败（HTTP " + status + "）"));
+      err.status = status;
+      err.data = data;
+      throw err;
+    }
+
+    return data;
+  }
+
+  /* ===== Application State ===== */
+  const state = {
+    theme: loadTheme(),
+    view: "boot", // boot | boot-error | login | change-password | main
+    bootError: "",
+    user: null, // { username, role, must_change_password }
+    tab: "stats", // stats | users
+
+    // Login state
+    loginError: "",
+    loginSubmitting: false,
+    lockedUntil: null, // timestamp ms
+    lockTimer: null,
+
+    // Change password state
+    pwError: "",
+    pwSubmitting: false,
+
+    // Stats state
+    months: [],
+    selectedMonth: "",
+    stats: null,
+    statsLoading: false,
+    statsError: "",
+    ownerFilter: "ALL",
+    sortBy: "month", // month | today | last_seen
+
+    // Admin users state
+    users: null,
+    usersLoading: false,
+    usersError: "",
+
+    // Modal state
+    modal: null
+  };
+
+  /* ===== Toast ===== */
+  function showToast(message, type) {
+    const root = document.getElementById("toast-root");
+    const el = document.createElement("div");
+    el.className = "toast toast-" + (type || "success");
+    el.setAttribute("role", "status");
+    el.innerHTML = '<span class="toast-icon">' + (type === "error" ? ICONS.alert : ICONS.check) + '</span><span>' + esc(message) + "</span>";
+    root.appendChild(el);
+    requestAnimationFrame(function () {
+      el.classList.add("is-open");
+    });
+    const duration = message.length > 22 ? 4200 : 2800;
+    setTimeout(function () {
+      el.classList.remove("is-open");
+      setTimeout(function () {
+        if (el.parentNode) el.parentNode.removeChild(el);
+      }, 220);
+    }, duration);
+  }
+
+  /* ===== Modal System ===== */
+  let modalSubmitting = false;
+
+  function openModal(config) {
+    modalSubmitting = false;
+    state.modal = config;
+    const root = document.getElementById("modal-root");
+    root.innerHTML =
+      '<div class="modal-overlay" id="modal-overlay">' +
+        '<div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="modal-title">' +
+          '<div class="modal-head">' +
+            '<h2 class="modal-title" id="modal-title">' + esc(config.title) + '</h2>' +
+            '<button type="button" class="modal-close" data-modal-close aria-label="关闭">' + ICONS.close + '</button>' +
+          '</div>' +
+          '<div class="modal-body" id="modal-body">' + config.bodyHtml + '</div>' +
+          '<div class="form-error hidden" id="modal-error" role="alert"></div>' +
+          '<div class="modal-actions">' +
+            '<button type="button" class="btn btn-secondary" data-modal-close>' + esc(config.cancelText || "取消") + '</button>' +
+            '<button type="button" class="btn ' + (config.danger ? "btn-danger" : "btn-primary") + '" id="modal-confirm">' + esc(config.confirmText || "确定") + '</button>' +
+          '</div>' +
+        '</div>' +
+      '</div>';
+
+    const overlay = document.getElementById("modal-overlay");
+    requestAnimationFrame(function () {
+      overlay.classList.add("is-open");
+    });
+
+    const firstInput = overlay.querySelector("input, select");
+    if (firstInput) {
+      setTimeout(function () { firstInput.focus(); }, 60);
+    }
+
+    overlay.addEventListener("click", function (e) {
+      if (e.target === overlay && !modalSubmitting) closeModal();
+    });
+
+    overlay.querySelectorAll("[data-modal-close]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        if (!modalSubmitting) closeModal();
+      });
+    });
+
+    const confirmBtn = document.getElementById("modal-confirm");
+    confirmBtn.addEventListener("click", async function () {
+      if (modalSubmitting || !config.onConfirm) return;
+      setModalError("");
+      modalSubmitting = true;
+      const origText = config.confirmText || "确定";
+      confirmBtn.disabled = true;
+      confirmBtn.textContent = config.loadingText || "处理中…";
+      overlay.querySelectorAll("[data-modal-close], input, select").forEach(function (el) {
+        el.disabled = true;
+      });
+      try {
+        const shouldClose = await config.onConfirm();
+        modalSubmitting = false;
+        if (shouldClose !== false) closeModal(true);
+        else {
+          confirmBtn.disabled = false;
+          confirmBtn.textContent = origText;
+          overlay.querySelectorAll("[data-modal-close], input, select").forEach(function (el) {
+            el.disabled = false;
+          });
+        }
+      } catch (err) {
+        modalSubmitting = false;
+        if (document.getElementById("modal-confirm")) {
+          confirmBtn.disabled = false;
+          confirmBtn.textContent = origText;
+          overlay.querySelectorAll("[data-modal-close], input, select").forEach(function (el) {
+            el.disabled = false;
+          });
+          setModalError(err.message || "操作失败，请重试");
+        }
+      }
+    });
+
+    // Submit on Enter inside text input
+    overlay.querySelectorAll("input").forEach(function (inp) {
+      inp.addEventListener("keydown", function (e) {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          confirmBtn.click();
+        }
+      });
+    });
+
+    if (config.onMount) config.onMount(overlay);
+  }
+
+  function setModalError(msg) {
+    const el = document.getElementById("modal-error");
+    if (!el) return;
+    if (!msg) {
+      el.classList.add("hidden");
+      el.innerHTML = "";
+    } else {
+      el.classList.remove("hidden");
+      el.innerHTML = ICONS.alert + "<span>" + esc(msg) + "</span>";
+    }
+  }
+
+  function closeModal(immediate) {
+    if (modalSubmitting && !immediate) return;
+    state.modal = null;
+    modalSubmitting = false;
+    const overlay = document.getElementById("modal-overlay");
+    if (!overlay) return;
+    if (immediate) {
+      document.getElementById("modal-root").innerHTML = "";
+      return;
+    }
+    overlay.classList.remove("is-open");
+    setTimeout(function () {
+      const root = document.getElementById("modal-root");
+      if (root && !state.modal) root.innerHTML = "";
+    }, 180);
+  }
+
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape" && state.modal && !modalSubmitting) {
+      closeModal();
+    }
+  });
+
+  /* ===== Lockout Timer ===== */
+  function startLockTimer(untilIsoOrMs) {
+    stopLockTimer();
+    const ts = typeof untilIsoOrMs === "number" ? untilIsoOrMs : Date.parse(untilIsoOrMs);
+    if (Number.isNaN(ts) || ts <= Date.now()) {
+      state.lockedUntil = null;
+      return;
+    }
+    state.lockedUntil = ts;
+    updateLockUI();
+    state.lockTimer = setInterval(function () {
+      if (!state.lockedUntil || state.lockedUntil <= Date.now()) {
+        stopLockTimer();
+        state.lockedUntil = null;
+        state.loginError = "";
+        if (state.view === "login") render();
+        return;
+      }
+      updateLockUI();
+    }, 1000);
+  }
+
+  function stopLockTimer() {
+    if (state.lockTimer) {
+      clearInterval(state.lockTimer);
+      state.lockTimer = null;
+    }
+  }
+
+  function getLockMessage() {
+    if (!state.lockedUntil) return "";
+    const remain = state.lockedUntil - Date.now();
+    if (remain <= 0) return "";
+    const mins = Math.max(1, Math.ceil(remain / 60000));
+    return "账号已锁定，约 " + mins + " 分钟后重试";
+  }
+
+  function updateLockUI() {
+    const errEl = document.getElementById("login-error-text");
+    const btnEl = document.getElementById("login-submit");
+    if (!state.lockedUntil) return;
+    const remain = state.lockedUntil - Date.now();
+    if (remain <= 0) return;
+    if (errEl) errEl.textContent = getLockMessage();
+    if (btnEl) {
+      btnEl.disabled = true;
+      btnEl.innerHTML = '<span class="tabular">已锁定（' + formatCountdown(remain) + "）</span>";
+    }
+  }
+
+  /* ===== Data Fetching ===== */
+  async function boot() {
+    state.view = "boot";
+    state.bootError = "";
+    render();
+
+    if (DEMO_MODE === "login") {
+      state.view = "login";
+      render();
+      return;
+    }
+    if (DEMO_MODE === "locked") {
+      state.view = "login";
+      state.lockedUntil = Date.now() + 14 * 60000 + 38000;
+      render();
+      startLockTimer(state.lockedUntil);
+      return;
+    }
+
+    try {
+      const me = await apiRequest("api/me", { method: "GET" }, { skipAuthRedirect: true });
+      state.user = me;
+      if (me.must_change_password) {
+        state.view = "change-password";
+        render();
+      } else {
+        await enterMain();
+      }
+    } catch (err) {
+      if (err.status === 401) {
+        state.user = null;
+        state.view = "login";
+        render();
+      } else if (err.status === 403 && err.data && err.data.must_change_password) {
+        state.user = { username: err.data.username || "", role: err.data.role || "user", must_change_password: true };
+        state.view = "change-password";
+        render();
+      } else {
+        state.bootError = err.message || "无法连接到服务器";
+        state.view = "boot-error";
+        render();
+      }
+    }
+  }
+
+  async function enterMain() {
+    state.view = "main";
+    state.tab = "stats";
+    state.statsError = "";
+    state.statsLoading = true;
+    render();
+
+    try {
+      const [monthsRes, statsRes] = await Promise.all([
+        apiRequest("api/months"),
+        apiRequest(state.selectedMonth ? ("api/stats?month=" + encodeURIComponent(state.selectedMonth)) : "api/stats")
+      ]);
+      state.months = Array.isArray(monthsRes.months) ? monthsRes.months : [];
+      state.stats = statsRes;
+      state.selectedMonth = statsRes.month || state.months[0] || getCurrentMonthStr();
+      if (state.months.length === 0 && state.selectedMonth) {
+        state.months = [state.selectedMonth];
+      }
+      state.statsLoading = false;
+      state.statsError = "";
+    } catch (err) {
+      state.statsLoading = false;
+      if (state.view === "main") {
+        state.statsError = err.message || "加载统计数据失败";
+      }
+    }
+    if (state.view === "main") render();
+  }
+
+  async function fetchStats(month) {
+    if (month !== undefined) state.selectedMonth = month;
+    state.statsLoading = true;
+    state.statsError = "";
+    render();
+    try {
+      const q = state.selectedMonth ? ("?month=" + encodeURIComponent(state.selectedMonth)) : "";
+      const res = await apiRequest("api/stats" + q);
+      state.stats = res;
+      if (res.month) state.selectedMonth = res.month;
+      state.statsLoading = false;
+      state.statsError = "";
+    } catch (err) {
+      state.statsLoading = false;
+      if (state.view === "main") {
+        state.statsError = err.message || "加载统计数据失败";
+      }
+    }
+    if (state.view === "main") render();
+  }
+
+  async function fetchUsers(silent) {
+    if (!state.user || state.user.role !== "admin") return;
+    if (!silent) {
+      state.usersLoading = true;
+      state.usersError = "";
+      render();
+    }
+    try {
+      const res = await apiRequest("api/admin/users");
+      state.users = Array.isArray(res) ? res : [];
+      state.usersLoading = false;
+      state.usersError = "";
+    } catch (err) {
+      state.usersLoading = false;
+      if (state.view === "main" && !silent) {
+        state.usersError = err.message || "加载用户列表失败";
+      }
+    }
+    if (state.view === "main" && !silent) render();
+  }
+
+  /* ===== Actions ===== */
+  async function handleLogout() {
+    try {
+      await apiRequest("api/logout", { method: "POST" }, { skipAuthRedirect: true, skipForcePwRedirect: true });
+    } catch (err) {
+      if (DEMO_MODE) {
+        showToast(err.message || "预览模式未连接后端", "error");
+        return;
+      }
+      // Even if logout fails transiently, still clear client state so user isn't stuck
+    }
+    stopLockTimer();
+    closeModal(true);
+    state.user = null;
+    state.stats = null;
+    state.users = null;
+    state.months = [];
+    state.selectedMonth = "";
+    state.ownerFilter = "ALL";
+    state.loginError = "";
+    state.pwError = "";
+    state.view = "login";
+    render();
+  }
+
+  function openPoolSetUsedModal(server) {
+    server = server || "vultr";
+    const pool = state.stats && ((state.stats.pools || {})[server] || state.stats.pool);
+    if (!state.user || state.user.role !== "admin" || !pool) return;
+    const month = state.selectedMonth || state.stats.month || "";
+    const current = Number(pool.used_gb) || 0;
+    openModal({
+      title: "修正实际使用流量（" + esc(pool.label || server) + "）",
+      confirmText: "保存校准",
+      loadingText: "保存中…",
+      bodyHtml:
+        '<div class="field">' +
+          '<label class="field-label" for="pool-used-input">' + esc(month) + " 实际已用流量（GB）</label>" +
+          '<input id="pool-used-input" class="input" type="number" min="0" max="100000" step="0.01" value="' + esc(current.toFixed(2)) + '">' +
+        "</div>" +
+        '<p class="form-hint">按该服务器后台用量填写，只校准这一台，不影响另一台。之后新增采集量继续累加；设备明细不变。</p>',
+      onConfirm: async function () {
+        const raw = (document.getElementById("pool-used-input").value || "").trim();
+        const val = Number(raw);
+        if (!raw || !isFinite(val) || val < 0 || val > 100000) {
+          throw new Error("请输入 0-100000 之间的数字（GB）");
+        }
+        await apiRequest("api/admin/pool/set-used", {
+          method: "POST",
+          body: { month: month, used_gb: val, server: server }
+        });
+        showToast("实际使用流量已校准");
+        await fetchStats();
+        return true;
+      }
+    });
+  }
+
+  function openRenameModal(deviceId) {
+    const dev = (state.stats && state.stats.devices || []).find(function (d) { return d.device_id === deviceId; });
+    if (!dev) return;
+    openModal({
+      title: "修改设备名称",
+      confirmText: "保存",
+      loadingText: "保存中…",
+      bodyHtml:
+        '<div class="field">' +
+          '<label class="field-label" for="rename-input">设备显示名</label>' +
+          '<input id="rename-input" class="input" type="text" maxlength="40" value="' + esc(dev.name) + '" placeholder="请输入新的设备名称">' +
+        '</div>' +
+        '<p class="form-hint">仅修改页面显示名称，不影响节点连接与现有配置。</p>',
+      onConfirm: async function () {
+        const val = (document.getElementById("rename-input").value || "").trim();
+        if (!val) throw new Error("请输入设备名称");
+        if (val === dev.name) return true;
+        await apiRequest("api/device/rename", {
+          method: "POST",
+          body: { device_id: dev.device_id, name: val }
+        });
+        showToast("设备名称已更新");
+        await fetchStats();
+        return true;
+      }
+    });
+  }
+
+  function openAssignModal(deviceId) {
+    const dev = (state.stats && state.stats.devices || []).find(function (d) { return d.device_id === deviceId; });
+    if (!dev) return;
+
+    const ownerOptions = (function () {
+      if (Array.isArray(state.users) && state.users.length > 0) {
+        return state.users.map(function (u) { return u.username; });
+      }
+      const set = [];
+      (state.stats && state.stats.devices || []).forEach(function (d) {
+        if (d.owner && d.owner !== "未归属" && set.indexOf(d.owner) === -1) set.push(d.owner);
+      });
+      return set;
+    })();
+
+    const optionsHtml = ownerOptions.map(function (u) {
+      return '<option value="' + esc(u) + '"' + (u === dev.owner ? " selected" : "") + ">" + esc(u) + "</option>";
+    }).join("");
+
+    openModal({
+      title: "调整设备归属",
+      confirmText: "确认调整",
+      loadingText: "提交中…",
+      bodyHtml:
+        '<p class="modal-desc">设备：<strong>' + esc(dev.name) + '</strong></p>' +
+        '<div class="field" style="margin-top:12px;">' +
+          '<label class="field-label" for="assign-select">归属用户</label>' +
+          '<select id="assign-select" class="select">' + (optionsHtml || '<option value="">加载中…</option>') + '</select>' +
+        '</div>' +
+        '<div class="modal-note modal-note-muted">节点凭证保持不变，该设备无需重新导入配置。</div>',
+      onMount: async function () {
+        if (!Array.isArray(state.users) || state.users.length === 0) {
+          await fetchUsers(true);
+          const sel = document.getElementById("assign-select");
+          if (sel && Array.isArray(state.users) && state.users.length > 0) {
+            sel.innerHTML = state.users.map(function (u) {
+              return '<option value="' + esc(u.username) + '"' + (u.username === dev.owner ? " selected" : "") + ">" + esc(u.username) + "</option>";
+            }).join("");
+          }
+        }
+      },
+      onConfirm: async function () {
+        const target = (document.getElementById("assign-select").value || "").trim();
+        if (!target) throw new Error("请选择目标用户");
+        if (target === dev.owner) return true;
+        await apiRequest("api/admin/device/assign", {
+          method: "POST",
+          body: { device_id: dev.device_id, username: target }
+        });
+        showToast("已将「" + dev.name + "」归属至 " + target);
+        await fetchStats();
+        if (state.users) fetchUsers(true);
+        return true;
+      }
+    });
+  }
+
+  function openToggleDeviceModal(deviceId) {
+    const dev = (state.stats && state.stats.devices || []).find(function (d) { return d.device_id === deviceId; });
+    if (!dev) return;
+    const willEnable = !dev.enabled;
+    openModal({
+      title: willEnable ? "启用设备" : "停用设备",
+      danger: !willEnable,
+      confirmText: willEnable ? "确认启用" : "确认停用",
+      loadingText: "正在应用…",
+      bodyHtml: willEnable
+        ? '<p class="modal-desc">确定启用设备 <strong>' + esc(dev.name) + '</strong> 吗？启用后该设备原配置将恢复节点访问。</p>' +
+          '<div class="modal-note">生效时将短暂重启节点服务，全员连接可能中断数秒。</div>'
+        : '<p class="modal-desc">确定停用设备 <strong>' + esc(dev.name) + '</strong> 吗？停用后该设备节点将失效，无法再连节点。</p>' +
+          '<div class="modal-note">生效时将短暂重启节点服务，全员连接可能中断数秒。</div>',
+      onConfirm: async function () {
+        await apiRequest("api/admin/device/set-enabled", {
+          method: "POST",
+          body: { device_id: dev.device_id, enabled: willEnable }
+        }, { mayRestart: true });
+        showToast(willEnable ? "设备已启用" : "设备已停用，节点已失效");
+        await fetchStats();
+        return true;
+      }
+    });
+  }
+
+  function openDeleteDeviceModal(deviceId) {
+    const dev = (state.stats && state.stats.devices || []).find(function (d) { return d.device_id === deviceId; });
+    if (!dev) return;
+    openModal({
+      title: "删除设备",
+      danger: true,
+      confirmText: "确认删除",
+      loadingText: "正在删除…",
+      bodyHtml: '<p class="modal-desc">确定删除设备 <strong>' + esc(dev.name) + '</strong>（' + esc(dev.owner || "") + '）吗？删除后该设备凭据立即失效、无法再连节点，其历史用量记录将一并清除，此操作不可恢复。</p>' +
+        '<div class="modal-note">生效时将短暂重启节点服务，全员连接可能中断数秒。</div>',
+      onConfirm: async function () {
+        await apiRequest("api/admin/device/delete", {
+          method: "POST",
+          body: { device_id: dev.device_id }
+        }, { mayRestart: true });
+        showToast("设备已删除，凭据已失效");
+        await fetchStats();
+        if (state.users) fetchUsers(true);
+        return true;
+      }
+    });
+  }
+
+  function openCreateUserModal() {
+    openModal({
+      title: "新建账号",
+      confirmText: "创建账号",
+      loadingText: "创建中…",
+      bodyHtml:
+        '<div class="field">' +
+          '<label class="field-label" for="new-user-name">用户名</label>' +
+          '<input id="new-user-name" class="input" type="text" maxlength="32" autocomplete="off" placeholder="例如：zhangsan">' +
+        '</div>' +
+        '<div class="field">' +
+          '<label class="field-label" for="new-user-role">角色</label>' +
+          '<select id="new-user-role" class="select">' +
+            '<option value="user" selected>普通用户（仅查看本人设备）</option>' +
+            '<option value="admin">管理员（查看全部并管理用户）</option>' +
+          '</select>' +
+        '</div>' +
+        '<div class="modal-note modal-note-muted">初始密码为统一定版弱口令，对方首次登录将被强制修改密码。</div>',
+      onConfirm: async function () {
+        const username = (document.getElementById("new-user-name").value || "").trim();
+        const role = document.getElementById("new-user-role").value;
+        if (!username) throw new Error("请输入用户名");
+        if (role !== "admin" && role !== "user") throw new Error("请选择有效角色");
+        await apiRequest("api/admin/users", {
+          method: "POST",
+          body: { username: username, role: role }
+        });
+        showToast("初始密码为统一定版弱口令，首次登录强制修改");
+        await fetchUsers();
+        return true;
+      }
+    });
+  }
+
+
+  function downloadConfig(deviceId) {
+    const a = document.createElement("a");
+    a.href = "api/admin/device/config?device_id=" + encodeURIComponent(deviceId);
+    a.download = "";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  }
+
+  async function copySubUrl(fullUrl, okMsg) {
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+      try {
+        await navigator.clipboard.writeText(fullUrl);
+        showToast(okMsg || "订阅链接已复制");
+        return;
+      } catch (_) {}
+    }
+    window.prompt("请手动复制订阅链接：", fullUrl);
+  }
+
+  async function handleCopySubLink(deviceId) {
+    try {
+      const res = await apiRequest("api/device/subscription?device_id=" + encodeURIComponent(deviceId));
+      if (!res || !res.path) throw new Error("未获取到订阅链接");
+      await copySubUrl(location.origin + res.path, "订阅链接已复制");
+    } catch (err) {
+      showToast((err && err.message) || "获取订阅链接失败", "error");
+    }
+  }
+
+  function openResetSubLinkModal(deviceId) {
+    const dev = (state.stats && state.stats.devices || []).find(function (d) { return d.device_id === deviceId; });
+    if (!dev) return;
+    openModal({
+      title: "重置订阅链接",
+      danger: true,
+      confirmText: "确认重置",
+      loadingText: "重置中…",
+      bodyHtml:
+        '<p class="modal-desc">确定重置设备 <strong>' + esc(dev.name || dev.device_id) + '</strong> 的订阅链接吗？</p>' +
+        '<div class="modal-note">重置后旧配置立即断开连接，必须用新订阅链接重新导入。</div>',
+      onConfirm: async function () {
+        const res = await apiRequest("api/device/subscription/reset", {
+          method: "POST",
+          body: { device_id: dev.device_id }
+        });
+        if (!res || !res.path) throw new Error("未获取到新订阅链接");
+        await copySubUrl(location.origin + res.path, "订阅链接已重置并复制");
+        return true;
+      }
+    });
+  }
+
+  function openCreateDeviceModal(username) {
+    const users = Array.isArray(state.users) ? state.users : [];
+    const optionsHtml = users.map(function (u) {
+      return '<option value="' + esc(u.username) + '"' + (u.username === username ? " selected" : "") + ">" + esc(u.username) + "</option>";
+    }).join("");
+    openModal({
+      title: "新建设备",
+      confirmText: "创建并下载配置",
+      loadingText: "创建中…",
+      bodyHtml:
+        '<div class="field">' +
+          '<label class="field-label" for="new-device-owner">归属用户</label>' +
+          '<select id="new-device-owner" class="select">' + (optionsHtml || '<option value="' + esc(username || "") + '">' + esc(username || "") + "</option>") + "</select>" +
+        "</div>" +
+        '<div class="field">' +
+          '<label class="field-label" for="new-device-name">设备名</label>' +
+          '<input id="new-device-name" class="input" type="text" maxlength="40" autocomplete="off" placeholder="例如：iPhone 16pro">' +
+        "</div>" +
+        '<div class="field">' +
+          '<label class="field-label" for="new-device-home">家宽备胎（谷歌学术分流）</label>' +
+          '<select id="new-device-home" class="select">' +
+            '<option value="1" selected>带家宽（默认，苹果/Windows）</option>' +
+            '<option value="0">不带家宽（安卓 FlClash 证书兼容）</option>' +
+          "</select>" +
+        "</div>" +
+        '<div class="modal-note modal-note-muted">创建后自动生成独立密钥与配置文件并下载，手动发给对方导入即可。生效时节点服务短暂重启数秒，全员连接可能中断一下。</div>',
+      onConfirm: async function () {
+        const owner = document.getElementById("new-device-owner").value;
+        const name = (document.getElementById("new-device-name").value || "").trim();
+        const withHome = document.getElementById("new-device-home").value === "1";
+        if (!owner) throw new Error("请选择归属用户");
+        if (!name) throw new Error("请输入设备名");
+        const res = await apiRequest("api/admin/device/create", {
+          method: "POST",
+          body: { username: owner, name: name, with_home: withHome }
+        }, { mayRestart: true });
+        showToast("设备已创建，配置文件开始下载");
+        if (res && res.device_id) downloadConfig(res.device_id);
+        await fetchUsers(true);
+        if (state.stats) fetchStats();
+        return true;
+      }
+    });
+  }
+
+  function openResetPasswordModal(username) {
+    openModal({
+      title: "重置密码",
+      danger: true,
+      confirmText: "确认重置",
+      loadingText: "重置中…",
+      bodyHtml:
+        '<p class="modal-desc">确定重置用户 <strong>' + esc(username) + '</strong> 的密码吗？</p>' +
+        '<div class="modal-note">密码将恢复为初始弱口令，对方下次登录将被强制修改密码，且现有登录会话将立即失效。</div>',
+      onConfirm: async function () {
+        await apiRequest("api/admin/users/reset-password", {
+          method: "POST",
+          body: { username: username }
+        });
+        showToast("已重置 " + username + " 的密码");
+        await fetchUsers();
+        return true;
+      }
+    });
+  }
+
+  function openToggleUserModal(username, currentEnabled) {
+    const willEnable = !currentEnabled;
+    openModal({
+      title: willEnable ? "启用账号" : "停用账号",
+      danger: !willEnable,
+      confirmText: willEnable ? "确认启用" : "确认停用",
+      loadingText: "正在应用…",
+      bodyHtml: willEnable
+        ? '<p class="modal-desc">确定启用用户 <strong>' + esc(username) + '</strong> 吗？启用后对方可恢复登录，其名下未单独停用的设备将恢复节点访问。</p>' +
+          '<div class="modal-note">生效时将短暂重启节点服务，全员连接可能中断数秒。</div>'
+        : '<p class="modal-desc">确定停用用户 <strong>' + esc(username) + '</strong> 吗？停用后其名下设备节点将一并失效，无法再连节点，且现有登录会话将被注销。</p>' +
+          '<div class="modal-note">生效时将短暂重启节点服务，全员连接可能中断数秒。</div>',
+      onConfirm: async function () {
+        await apiRequest("api/admin/users/set-enabled", {
+          method: "POST",
+          body: { username: username, enabled: willEnable }
+        }, { mayRestart: true });
+        showToast(willEnable ? "已启用账号 " + username : "已停用账号 " + username);
+        await fetchUsers();
+        return true;
+      }
+    });
+  }
+
+  function openDeleteUserModal(username) {
+    openModal({
+      title: "删除账号",
+      danger: true,
+      confirmText: "确认删除",
+      loadingText: "删除中…",
+      bodyHtml:
+        '<p class="modal-desc">确定永久删除用户 <strong>' + esc(username) + '</strong> 吗？其名下设备与历史用量将一并删除，节点立即失效，此操作<strong>不可恢复</strong>。</p>' +
+        '<div class="modal-note">生效时将短暂重启节点服务，全员连接可能中断数秒。</div>',
+      onConfirm: async function () {
+        await apiRequest("api/admin/users/delete", {
+          method: "POST",
+          body: { username: username }
+        }, { mayRestart: true });
+        showToast("已删除账号 " + username);
+        await fetchUsers();
+        if (state.stats) fetchStats();
+        return true;
+      }
+    });
+  }
+
+  /* ===== Rendering ===== */
+  function renderDemoBar() {
+    const bar = document.getElementById("demo-bar");
+    if (!DEMO_MODE) {
+      bar.classList.add("hidden");
+      document.body.classList.remove("has-demo");
+      return;
+    }
+    document.body.classList.add("has-demo");
+    bar.classList.remove("hidden");
+    const items = [
+      { key: "admin", label: "管理员" },
+      { key: "user", label: "普通用户" },
+      { key: "login", label: "登录页" },
+      { key: "locked", label: "账号锁定" },
+      { key: "force-pw", label: "首次改密" }
+    ];
+    bar.innerHTML =
+      '<div class="demo-bar-inner">' +
+        '<span class="demo-label">预览模式（示例数据）</span>' +
+        '<div class="demo-links">' +
+          items.map(function (it) {
+            return '<button type="button" class="demo-chip' + (DEMO_MODE === it.key ? " active" : "") + '" data-demo-switch="' + it.key + '">' + it.label + "</button>";
+          }).join("") +
+          '<button type="button" class="demo-chip" data-demo-switch="">退出预览</button>' +
+        "</div>" +
+      "</div>";
+
+    bar.querySelectorAll("[data-demo-switch]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        const target = btn.getAttribute("data-demo-switch");
+        const url = new URL(window.location.href);
+        if (target) url.searchParams.set("demo", target);
+        else url.searchParams.delete("demo");
+        window.location.href = url.toString();
+      });
+    });
+  }
+
+  function themeBtnHtml(extraClass) {
+    const isDark = state.theme === "dark";
+    return '<button type="button" class="btn btn-ghost btn-icon ' + (extraClass || "") + '" data-action="toggle-theme" aria-label="' + (isDark ? "切换浅色模式" : "切换深色模式") + '" title="' + (isDark ? "切换浅色模式" : "切换深色模式") + '">' + (isDark ? ICONS.sun : ICONS.moon) + "</button>";
+  }
+
+  function renderPasswordField(id, label, autocomplete, placeholder) {
+    return (
+      '<div class="field">' +
+        '<label class="field-label" for="' + id + '">' + esc(label) + "</label>" +
+        '<div class="input-wrap">' +
+          '<input id="' + id + '" name="' + id + '" class="input input-has-toggle" type="password" autocomplete="' + autocomplete + '" placeholder="' + esc(placeholder) + '" required>' +
+          '<button type="button" class="input-toggle" data-toggle-pw="' + id + '" aria-label="显示密码">' + ICONS.eye + "</button>" +
+        "</div>" +
+      "</div>"
+    );
+  }
+
+  function renderBoot() {
+    return (
+      '<main class="auth-shell">' +
+        themeBtnHtml("auth-theme-btn") +
+        '<div class="boot-box">' +
+          ICONS.spinner +
+          '<span>正在加载…</span>' +
+        "</div>" +
+      "</main>"
+    );
+  }
+
+  function renderBootError() {
+    return (
+      '<main class="auth-shell">' +
+        themeBtnHtml("auth-theme-btn") +
+        '<div class="auth-card">' +
+          '<div class="state-card" style="padding:12px 4px;">' +
+            '<div class="state-icon is-error">' + ICONS.alert + "</div>" +
+            '<h1 class="auth-title" style="font-size:18px;">连接失败</h1>' +
+            '<p class="auth-subtitle">' + esc(state.bootError) + "</p>" +
+            '<div style="display:flex;gap:8px;margin-top:6px;">' +
+              '<button type="button" class="btn btn-primary" data-action="retry-boot">重试</button>' +
+              '<button type="button" class="btn btn-secondary" data-action="goto-login">前往登录</button>' +
+            "</div>" +
+          "</div>" +
+        "</div>" +
+      "</main>"
+    );
+  }
+
+  function renderLogin() {
+    const isLocked = state.lockedUntil && state.lockedUntil > Date.now();
+    const errMsg = isLocked ? getLockMessage() : state.loginError;
+    const btnText = isLocked
+      ? '<span class="tabular">已锁定（' + formatCountdown(state.lockedUntil - Date.now()) + "）</span>"
+      : (state.loginSubmitting ? "登录中…" : "登录");
+
+    return (
+      '<main class="auth-shell">' +
+        themeBtnHtml("auth-theme-btn") +
+        '<section class="auth-card" aria-labelledby="login-heading">' +
+          '<div class="auth-header">' +
+            '<div class="brand-mark">' + ICONS.activity + "</div>" +
+            '<h1 class="auth-title" id="login-heading">节点流量统计</h1>' +
+            '<p class="auth-subtitle">请使用管理员分配的账号登录查看用量</p>' +
+          "</div>" +
+          '<form id="login-form" novalidate>' +
+            '<div class="field">' +
+              '<label class="field-label" for="login-username">用户名</label>' +
+              '<input id="login-username" name="username" class="input" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="请输入用户名" required>' +
+            "</div>" +
+            renderPasswordField("login-password", "密码", "current-password", "请输入密码") +
+            '<div class="auth-submit">' +
+              '<button type="submit" id="login-submit" class="btn btn-primary btn-lg btn-block"' + ((isLocked || state.loginSubmitting) ? " disabled" : "") + ">" + btnText + "</button>" +
+            "</div>" +
+            (errMsg
+              ? '<div class="form-error" role="alert">' + ICONS.alert + '<span id="login-error-text">' + esc(errMsg) + "</span></div>"
+              : '<div class="form-error hidden" id="login-error" role="alert"></div>') +
+          "</form>" +
+          '<p class="auth-footer">登录状态将保持 30 天</p>' +
+        "</section>" +
+      "</main>"
+    );
+  }
+
+  function renderChangePassword() {
+    const isForced = !!(state.user && state.user.must_change_password);
+    return (
+      '<main class="auth-shell">' +
+        themeBtnHtml("auth-theme-btn") +
+        '<section class="auth-card" aria-labelledby="pw-heading">' +
+          '<div class="auth-header">' +
+            '<div class="brand-mark">' + ICONS.lock + "</div>" +
+            '<h1 class="auth-title" id="pw-heading">' + (isForced ? "首次登录，请修改初始密码" : "修改密码") + "</h1>" +
+            '<p class="auth-subtitle">' +
+              (isForced
+                ? "为保障节点安全，请先设置新密码（至少 8 位，且不能与初始密码相同）。"
+                : "新密码至少 8 位；修改成功后，其他设备上的登录会话将自动失效。") +
+            "</p>" +
+          "</div>" +
+          '<form id="pw-form" novalidate>' +
+            renderPasswordField("pw-old", "原密码", "current-password", "请输入当前密码") +
+            renderPasswordField("pw-new", "新密码", "new-password", "至少 8 位") +
+            renderPasswordField("pw-confirm", "确认新密码", "new-password", "再次输入新密码") +
+            '<div class="auth-submit">' +
+              '<button type="submit" class="btn btn-primary btn-lg btn-block"' + (state.pwSubmitting ? " disabled" : "") + ">" + (state.pwSubmitting ? "提交中…" : "保存新密码") + "</button>" +
+            "</div>" +
+            '<div class="form-error' + (state.pwError ? "" : " hidden") + '" id="pw-error" role="alert">' + (state.pwError ? ICONS.alert + "<span>" + esc(state.pwError) + "</span>" : "") + "</div>" +
+          "</form>" +
+          '<div class="auth-footer-actions">' +
+            (isForced
+              ? '<button type="button" class="btn btn-ghost btn-sm" data-action="logout">' + ICONS.logout + "<span>退出登录</span></button>"
+              : '<button type="button" class="btn btn-ghost btn-sm" data-action="back-main">' + ICONS.arrowLeft + "<span>返回统计页</span></button>") +
+          "</div>" +
+        "</section>" +
+      "</main>"
+    );
+  }
+
+  function renderStatsSkeleton() {
+    const isAdmin = state.user && state.user.role === "admin";
+    return (
+      '<div class="summary-grid' + (isAdmin ? "" : " summary-grid-user") + '">' +
+        '<div class="card kpi-card kpi-card-wide">' +
+          '<div class="skeleton" style="width:96px;height:14px;"></div>' +
+          '<div class="skeleton" style="width:160px;height:30px;"></div>' +
+          '<div class="skeleton" style="width:100%;height:8px;border-radius:999px;"></div>' +
+        "</div>" +
+        '<div class="card kpi-card">' +
+          '<div class="skeleton" style="width:72px;height:14px;"></div>' +
+          '<div class="skeleton" style="width:110px;height:26px;"></div>' +
+        "</div>" +
+        '<div class="card kpi-card">' +
+          '<div class="skeleton" style="width:72px;height:14px;"></div>' +
+          '<div class="skeleton" style="width:90px;height:26px;"></div>' +
+        "</div>" +
+      "</div>" +
+      '<div class="device-grid">' +
+        [0, 1, 2, 3].map(function () {
+          return (
+            '<div class="card device-card">' +
+              '<div style="display:flex;justify-content:space-between;gap:12px;">' +
+                '<div class="skeleton" style="width:120px;height:18px;"></div>' +
+                '<div class="skeleton" style="width:56px;height:16px;"></div>' +
+              "</div>" +
+              '<div style="display:flex;justify-content:space-between;align-items:flex-end;">' +
+                '<div class="skeleton" style="width:96px;height:28px;"></div>' +
+                '<div class="skeleton" style="width:110px;height:24px;"></div>' +
+              "</div>" +
+              '<div class="skeleton" style="width:100%;height:6px;border-radius:999px;"></div>' +
+            "</div>"
+          );
+        }).join("") +
+      "</div>"
+    );
+  }
+
+  function renderSummary(stats) {
+    const isAdmin = state.user && state.user.role === "admin";
+    const summary = stats.summary || {};
+    const monthParts = formatTrafficParts(summary.month_gb);
+    const todayParts = formatTrafficParts(summary.today_gb);
+    const online = Number(summary.online_devices) || 0;
+    const total = Number(summary.total_devices) || 0;
+    const isHistorical = state.months.length > 0 && state.selectedMonth && state.selectedMonth !== state.months[0];
+
+    const pools = stats.pools || (stats.pool ? { vultr: stats.pool } : null);
+    if (pools) {
+      function poolCard(key) {
+        const pool = pools[key]; if (!pool) return "";
+        const totalGb = Number(pool.total_gb) || 0;
+        const usedGb = Number(pool.used_gb) || 0;
+        const pct = totalGb > 0 ? Math.min(100, (usedGb / totalGb) * 100) : 0;
+        const remainGb = Math.max(0, totalGb - usedGb);
+        const parts = formatTrafficParts(usedGb);
+        const baselineGb = Number(pool.baseline_gb) || 0;
+        const barClass = pct >= 95 ? " is-danger" : (pct >= 80 ? " is-warning" : "");
+        const daysLeft = Number(pool.days_left);
+        const rp = String(pool.reset_date || "").split("-");
+        const resetLabel = rp.length === 3 ? (Number(rp[1]) + "月" + Number(rp[2]) + "日") : "";
+        const resetText = (!isHistorical && resetLabel && isFinite(daysLeft) && daysLeft >= 0)
+          ? "流量重置倒计时 " + daysLeft + " 天（" + resetLabel + "重置，按购买日计算）" : "";
+        const todayGb = stats.summaries && stats.summaries[key] ? stats.summaries[key].today_gb : null;
+        return '<div class="card kpi-card kpi-card-wide">' +
+          '<div class="kpi-head"><span class="kpi-label">' +
+            esc(pool.label || key) + (isHistorical ? " 当月用量" : " 本月用量") + "</span>" +
+            '<span class="badge badge-muted tabular">' + pct.toFixed(1) + "%</span></div>" +
+          '<div class="kpi-value-row"><span class="kpi-value tabular">' + esc(parts.num) + "</span>" +
+            '<span class="kpi-unit">' + esc(parts.unit) + "</span>" +
+            '<span class="kpi-sub tabular">/ ' + esc(formatPoolGb(totalGb)) + "</span></div>" +
+          '<div class="pool-bar-track" role="progressbar" aria-valuenow="' + pct.toFixed(1) +
+            '" aria-valuemin="0" aria-valuemax="100"><div class="pool-bar-fill' + barClass +
+            '" style="width:' + (usedGb > 0 ? Math.max(pct, 1) : 0).toFixed(2) + '%;"></div></div>' +
+          '<div class="pool-meta"><span>流量池总量' +
+            (pool.manual_calibrated ? "（管理员已校准）" : (baselineGb > 0 ? "（含部署前用量）" : "")) +
+            (todayGb !== null && !isHistorical ? " · 今日 " + esc(formatTraffic(todayGb)) : "") + "</span>" +
+            '<span class="tabular">剩余 ' + esc(formatTraffic(pool.official_remaining_gb != null ? pool.official_remaining_gb : remainGb)) + "</span></div>" +
+          (pool.source === "official"
+            ? '<div class="pool-meta"><span>官方用量（' + (key==="vultr"?"Vultr 账户":"666 账户") + '）· 已用 ' + esc(formatTraffic(pool.official_used_gb)) +
+              (pool.official_reset_at ? " · 重置 " + esc(String(pool.official_reset_at).slice(0, 10)) : "") +
+              (pool.throttled ? " · 已限速" : "") + "</span><span>5 分钟同步</span></div>" : "") +
+          (pool.balance != null || pool.pending_charges != null
+            ? '<div class="pool-meta"><span>' +
+              (pool.balance != null ? "账户余额 " + esc((Number(pool.balance) < 0 ? "-$" : "$") + Math.abs(Number(pool.balance)).toFixed(2)) : "") +
+              (pool.balance != null && pool.pending_charges != null ? " · " : "") +
+              (pool.pending_charges != null ? "待出账 " + esc((Number(pool.pending_charges) < 0 ? "-$" : "$") + Math.abs(Number(pool.pending_charges)).toFixed(2)) : "") +
+              "</span></div>" : "") +
+          (resetText || isAdmin
+            ? '<div class="pool-meta"><span>' + esc(resetText) + "</span>" +
+              (isAdmin ? '<button type="button" class="btn btn-ghost btn-sm" data-action="pool-set-used" data-server="' +
+                esc(key) + '">修正实际用量</button>' : "") + "</div>" : "") +
+          "</div>";
+      }
+      return (
+        '<section class="summary-grid" aria-label="流量总览">' +
+          poolCard("main") + poolCard("night") + poolCard("vultr") +
+          '<div class="card kpi-card"><span class="kpi-label">在线设备</span>' +
+            '<div class="kpi-value-row"><span class="kpi-value tabular">' + online + "</span>" +
+            '<span class="kpi-unit tabular">/ ' + total + " 台</span></div>" +
+            '<span class="kpi-sub">' + (isHistorical ? "历史月份不统计在线" : "活跃或 2 分钟内见过") + "</span></div>" +
+        "</section>"
+      );
+    }
+
+    return (
+      '<section class="summary-grid summary-grid-user" aria-label="流量总览">' +
+        '<div class="card kpi-card kpi-card-wide">' +
+          '<span class="kpi-label">' + (isAdmin ? "本月总用量" : (isHistorical ? "当月我的用量" : "本月我的用量")) + "</span>" +
+          '<div class="kpi-value-row">' +
+            '<span class="kpi-value tabular">' + esc(monthParts.num) + "</span>" +
+            '<span class="kpi-unit">' + esc(monthParts.unit) + "</span>" +
+          "</div>" +
+          '<span class="kpi-sub">' + (isAdmin ? "全部设备合计" : "仅统计本人名下设备") + "</span>" +
+        "</div>" +
+        '<div class="card kpi-card">' +
+          '<span class="kpi-label">' + (isAdmin ? "今日总用量" : "今日用量") + "</span>" +
+          '<div class="kpi-value-row">' +
+            '<span class="kpi-value tabular">' + esc(todayParts.num) + "</span>" +
+            '<span class="kpi-unit">' + esc(todayParts.unit) + "</span>" +
+          "</div>" +
+          '<span class="kpi-sub">' + (isHistorical ? "历史月份" : "今日累计") + "</span>" +
+        "</div>" +
+        '<div class="card kpi-card">' +
+          '<span class="kpi-label">' + (isAdmin ? "在线设备" : "我的在线设备") + "</span>" +
+          '<div class="kpi-value-row">' +
+            '<span class="kpi-value tabular">' + online + "</span>" +
+            '<span class="kpi-unit tabular">/ ' + total + " 台</span>" +
+          "</div>" +
+          '<span class="kpi-sub">' + (isHistorical ? "历史月份" : "2 分钟内活跃") + "</span>" +
+        "</div>" +
+      "</section>"
+    );
+  }
+
+  function getOwners(devices) {
+    const owners = [];
+    let hasUnassigned = false;
+    devices.forEach(function (d) {
+      const o = d.owner || "";
+      if (!o) return;
+      if (o === "未归属") {
+        hasUnassigned = true;
+        return;
+      }
+      if (owners.indexOf(o) === -1) owners.push(o);
+    });
+    if (hasUnassigned) owners.push("未归属");
+    return owners;
+  }
+
+  function sortDevices(list) {
+    const arr = list.slice();
+    arr.sort(function (a, b) {
+      if (state.sortBy === "today") {
+        const diff = (Number(b.today_gb) || 0) - (Number(a.today_gb) || 0);
+        if (diff !== 0) return diff;
+      } else if (state.sortBy === "last_seen") {
+        if (a.online !== b.online) return a.online ? -1 : 1;
+        const ta = a.last_seen ? (Date.parse(a.last_seen) || 0) : 0;
+        const tb = b.last_seen ? (Date.parse(b.last_seen) || 0) : 0;
+        if (tb !== ta) return tb - ta;
+      }
+      return (Number(b.month_gb) || 0) - (Number(a.month_gb) || 0);
+    });
+    return arr;
+  }
+
+  function renderDeviceCard(dev, maxMonthGb, isAdmin) {
+    const disabled = dev.enabled === false;
+    const online = !!dev.online && !disabled;
+    const monthVal = Number(dev.month_gb) || 0;
+    const monthParts = formatTrafficParts(monthVal);
+    const ratio = maxMonthGb > 0 ? Math.min(100, (monthVal / maxMonthGb) * 100) : 0;
+    const barWidth = monthVal > 0 ? Math.max(ratio, 1.5) : 0;
+    const statusText = online ? "在线 · " + formatRelativeTime(dev.last_seen) : formatRelativeTime(dev.last_seen);
+    const isUnassigned = dev.owner === "未归属" || !dev.device_id;
+
+    return (
+      '<article class="card device-card' + (disabled ? " is-disabled" : "") + '">' +
+        '<div class="device-top">' +
+          '<div class="device-id-group">' +
+            '<h3 class="device-name">' + esc(dev.name || dev.device_id) + "</h3>" +
+            (isAdmin && dev.owner ? '<span class="badge badge-muted">' + esc(dev.owner) + "</span>" : "") +
+            (disabled ? '<span class="badge badge-danger">已停用</span>' : "") +
+          "</div>" +
+          '<div class="device-status' + (online ? " is-online" : "") + ' tabular">' +
+            '<span class="status-dot ' + (online ? "status-dot-online" : "status-dot-offline") + '" aria-hidden="true"></span>' +
+            "<span>" + esc(statusText) + "</span>" +
+          "</div>" +
+        "</div>" +
+        '<div class="device-metrics">' +
+          '<div class="device-month"><span class="device-month-unit">日本主力 </span>' +
+            '<span class="device-month-num tabular">' + esc(monthParts.num) + "</span>" +
+            '<span class="device-month-unit">' + esc(monthParts.unit) + "</span>" +
+          "</div>" +
+          '<div class="device-breakdown tabular">' +
+            "<span>日本主力 本月 " + esc(formatTraffic(dev.servers && dev.servers.main ? dev.servers.main.month_gb : dev.month_gb)) +
+            " · 今日 " + esc(formatTraffic(dev.servers && dev.servers.main ? dev.servers.main.today_gb : dev.today_gb)) + "</span>" +
+            "<span>临时节点 本月 " + esc(formatTraffic(dev.servers && dev.servers.night ? dev.servers.night.month_gb : 0)) +
+            " · 今日 " + esc(formatTraffic(dev.servers && dev.servers.night ? dev.servers.night.today_gb : 0)) + "</span>" +
+            "<span>店内节点 本月 " + esc(formatTraffic(dev.servers && dev.servers.vultr ? dev.servers.vultr.month_gb : 0)) +
+            " · 今日 " + esc(formatTraffic(dev.servers && dev.servers.vultr ? dev.servers.vultr.today_gb : 0)) + "</span>" +
+          "</div>" +
+        "</div>" +
+        '<div class="device-bar-track" aria-hidden="true">' +
+          '<div class="device-bar-fill" style="width:' + barWidth.toFixed(2) + '%;"></div>' +
+        "</div>" +
+        (!isUnassigned
+          ? '<div class="device-actions">' +
+              '<button type="button" class="btn btn-ghost btn-sm" data-action="rename-device" data-id="' + esc(dev.device_id) + '">' + ICONS.edit + "<span>改名</span></button>" +
+              '<button type="button" class="btn btn-ghost btn-sm" data-action="copy-sub-link" data-id="' + esc(dev.device_id) + '">复制订阅链接</button>' +
+              '<button type="button" class="btn btn-ghost btn-sm" data-action="reset-sub-link" data-id="' + esc(dev.device_id) + '">重置链接</button>' +
+              (isAdmin
+                ? '<button type="button" class="btn btn-ghost btn-sm" data-action="download-config" data-id="' + esc(dev.device_id) + '">下载配置</button>' +
+                  '<button type="button" class="btn btn-ghost btn-sm" data-action="assign-device" data-id="' + esc(dev.device_id) + '">调整归属</button>' +
+                  '<button type="button" class="btn btn-sm ' + (disabled ? "btn-accent-soft" : "btn-danger-soft") + '" data-action="toggle-device" data-id="' + esc(dev.device_id) + '">' + (disabled ? "启用" : "停用") + "</button>" +
+                  '<button type="button" class="btn btn-sm btn-danger-soft" data-action="delete-device" data-id="' + esc(dev.device_id) + '">删除</button>'
+                : "") +
+            "</div>"
+          : "") +
+      "</article>"
+    );
+  }
+
+  function renderStatsTab() {
+    const isAdmin = state.user && state.user.role === "admin";
+    const months = state.months.length > 0 ? state.months : (state.selectedMonth ? [state.selectedMonth] : [getCurrentMonthStr()]);
+    const isHistorical = months.length > 0 && state.selectedMonth && state.selectedMonth !== months[0];
+
+    const toolbarHtml =
+      '<div class="toolbar">' +
+        '<div class="toolbar-left">' +
+          '<label for="month-select" class="sr-only">选择统计月份</label>' +
+          '<select id="month-select" class="select select-compact tabular"' + (state.statsLoading ? " disabled" : "") + ">" +
+            months.map(function (m, idx) {
+              return '<option value="' + esc(m) + '"' + (m === state.selectedMonth ? " selected" : "") + ">" + esc(formatMonthLabel(m, idx === 0)) + "</option>";
+            }).join("") +
+          "</select>" +
+          (isHistorical ? '<span class="badge badge-muted">历史月份</span>' : "") +
+        "</div>" +
+        '<div class="toolbar-right">' +
+          '<button type="button" class="btn btn-secondary btn-sm" data-action="refresh-stats"' + (state.statsLoading ? " disabled" : "") + ">" +
+            '<span class="' + (state.statsLoading ? "spin" : "") + '" style="display:inline-flex;">' + ICONS.refresh + "</span>" +
+            "<span>刷新</span>" +
+          "</button>" +
+        "</div>" +
+      "</div>";
+
+    if (state.statsLoading && !state.stats) {
+      return toolbarHtml + renderStatsSkeleton();
+    }
+
+    if (state.statsError && !state.stats) {
+      return (
+        toolbarHtml +
+        '<div class="card state-card">' +
+          '<div class="state-icon is-error">' + ICONS.alert + "</div>" +
+          "<p>" + esc(state.statsError) + "</p>" +
+          '<button type="button" class="btn btn-primary btn-sm" data-action="refresh-stats">重试</button>' +
+        "</div>"
+      );
+    }
+
+    const stats = state.stats;
+    if (!stats) return toolbarHtml + renderStatsSkeleton();
+
+    const allDevices = Array.isArray(stats.devices) ? stats.devices : [];
+    const owners = isAdmin ? getOwners(allDevices) : [];
+    if (state.ownerFilter !== "ALL" && owners.indexOf(state.ownerFilter) === -1) {
+      state.ownerFilter = "ALL";
+    }
+    const filtered = state.ownerFilter === "ALL"
+      ? allDevices
+      : allDevices.filter(function (d) { return d.owner === state.ownerFilter; });
+    const sorted = sortDevices(filtered);
+    const maxMonthGb = sorted.reduce(function (m, d) {
+      const v = Number(d.month_gb) || 0;
+      return v > m ? v : m;
+    }, 0);
+
+    const countText = state.ownerFilter === "ALL"
+      ? allDevices.length + " 台"
+      : sorted.length + " / " + allDevices.length + " 台";
+
+    const errBanner = state.statsError
+      ? '<div class="form-error" style="margin-top:0;margin-bottom:14px;" role="alert">' + ICONS.alert + "<span>刷新失败：" + esc(state.statsError) + "</span></div>"
+      : "";
+
+    return (
+      toolbarHtml +
+      errBanner +
+      renderSummary(stats) +
+      '<section aria-label="设备流量列表">' +
+        '<div class="section-bar">' +
+          '<div class="section-bar-top">' +
+            '<div class="section-heading">' +
+              "<h2>设备列表</h2>" +
+              '<span class="badge badge-muted tabular">' + esc(countText) + "</span>" +
+            "</div>" +
+            '<label for="sort-select" class="sr-only">排序方式</label>' +
+            '<select id="sort-select" class="select select-compact">' +
+              '<option value="month"' + (state.sortBy === "month" ? " selected" : "") + ">按本月用量</option>" +
+              '<option value="today"' + (state.sortBy === "today" ? " selected" : "") + ">按今日用量</option>" +
+              '<option value="last_seen"' + (state.sortBy === "last_seen" ? " selected" : "") + ">按最后在线</option>" +
+            "</select>" +
+          "</div>" +
+          (isAdmin && owners.length > 0
+            ? '<div class="filter-scroll" role="group" aria-label="按归属筛选">' +
+                '<button type="button" class="pill-btn' + (state.ownerFilter === "ALL" ? " active" : "") + '" data-owner-filter="ALL">全部</button>' +
+                owners.map(function (o) {
+                  return '<button type="button" class="pill-btn' + (state.ownerFilter === o ? " active" : "") + '" data-owner-filter="' + esc(o) + '">' + esc(o) + "</button>";
+                }).join("") +
+              "</div>"
+            : "") +
+        "</div>" +
+        (sorted.length > 0
+          ? '<div class="device-grid">' + sorted.map(function (d) { return renderDeviceCard(d, maxMonthGb, isAdmin); }).join("") + "</div>"
+          : '<div class="card state-card"><div class="state-icon">' + ICONS.inbox + "</div><p>暂无设备数据</p></div>") +
+      "</section>" +
+      '<footer class="app-footer">' +
+        '数据更新于 <span class="tabular">' + esc(formatRelativeTime(stats.updated_at)) + "</span> · 统计为采样估算 · 仅统计经节点流量" +
+      "</footer>"
+    );
+  }
+
+  function renderUsersTab() {
+    const users = state.users;
+    const count = Array.isArray(users) ? users.length : 0;
+
+    const toolbarHtml =
+      '<div class="toolbar">' +
+        '<div class="toolbar-left">' +
+          '<h2 class="toolbar-title">用户列表</h2>' +
+          (Array.isArray(users) ? '<span class="badge badge-muted tabular">' + count + " 人</span>" : "") +
+        "</div>" +
+        '<div class="toolbar-right">' +
+          '<button type="button" class="btn btn-secondary btn-sm" data-action="refresh-users"' + (state.usersLoading ? " disabled" : "") + ">" +
+            '<span class="' + (state.usersLoading ? "spin" : "") + '" style="display:inline-flex;">' + ICONS.refresh + "</span>" +
+            "<span>刷新</span>" +
+          "</button>" +
+          '<button type="button" class="btn btn-primary btn-sm" data-action="create-user">' + ICONS.plus + "<span>新建账号</span></button>" +
+        "</div>" +
+      "</div>";
+
+    if (state.usersLoading && !users) {
+      return (
+        toolbarHtml +
+        '<div class="user-list">' +
+          [0, 1, 2, 3].map(function () {
+            return (
+              '<div class="card user-card">' +
+                '<div class="skeleton" style="width:180px;height:20px;"></div>' +
+                '<div class="skeleton" style="width:140px;height:18px;"></div>' +
+              "</div>"
+            );
+          }).join("") +
+        "</div>"
+      );
+    }
+
+    if (state.usersError && !users) {
+      return (
+        toolbarHtml +
+        '<div class="card state-card">' +
+          '<div class="state-icon is-error">' + ICONS.alert + "</div>" +
+          "<p>" + esc(state.usersError) + "</p>" +
+          '<button type="button" class="btn btn-primary btn-sm" data-action="refresh-users">重试</button>' +
+        "</div>"
+      );
+    }
+
+    const list = Array.isArray(users) ? users : [];
+    if (list.length === 0) {
+      return toolbarHtml + '<div class="card state-card"><div class="state-icon">' + ICONS.users + "</div><p>暂无用户</p></div>";
+    }
+
+    const errBanner = state.usersError
+      ? '<div class="form-error" style="margin-top:0;margin-bottom:14px;" role="alert">' + ICONS.alert + "<span>刷新失败：" + esc(state.usersError) + "</span></div>"
+      : "";
+
+    const rowsHtml = list.map(function (u) {
+      const isSelf = state.user && u.username === state.user.username;
+      const disabled = u.enabled === false;
+      const isAdminUser = u.role === "admin";
+      return (
+        '<article class="card user-card' + (disabled ? " is-disabled" : "") + '">' +
+          '<div class="user-row-main">' +
+            '<div class="user-identity">' +
+              '<div class="user-name-line">' +
+                '<span class="user-name">' + esc(u.username) + "</span>" +
+                (isSelf ? '<span class="badge badge-muted">当前</span>' : "") +
+              "</div>" +
+              '<div class="user-badges">' +
+                '<span class="badge ' + (isAdminUser ? "badge-accent" : "badge-muted") + '">' + (isAdminUser ? "管理员" : "普通用户") + "</span>" +
+                (disabled ? '<span class="badge badge-danger">已停用</span>' : '<span class="badge badge-online">正常</span>') +
+                (u.must_change_password ? '<span class="badge badge-warning">待改密</span>' : "") +
+              "</div>" +
+            "</div>" +
+            '<div class="user-stats tabular">' +
+              '<span class="user-usage">' + esc(formatTraffic(u.month_gb)) + "</span>" +
+              '<span class="user-dev-count">' + (Number(u.device_count) || 0) + " 台设备</span>" +
+            "</div>" +
+          "</div>" +
+          '<div class="user-actions">' +
+            '<button type="button" class="btn btn-ghost btn-sm" data-action="create-device" data-username="' + esc(u.username) + '">新建设备</button>' +
+            '<button type="button" class="btn btn-ghost btn-sm" data-action="reset-pw" data-username="' + esc(u.username) + '">重置密码</button>' +
+            '<button type="button" class="btn btn-sm ' + (disabled ? "btn-accent-soft" : "btn-danger-soft") + '" data-action="toggle-user" data-username="' + esc(u.username) + '" data-enabled="' + (disabled ? "0" : "1") + '"' + (isSelf ? ' disabled title="不能停用当前登录账号"' : "") + ">" + (disabled ? "启用" : "停用") + "</button>" +
+            '<button type="button" class="btn btn-danger-soft btn-sm" data-action="delete-user" data-username="' + esc(u.username) + '"' + (isSelf ? ' disabled title="不能删除当前登录账号"' : "") + ">删除</button>" +
+          "</div>" +
+        "</article>"
+      );
+    }).join("");
+
+    return toolbarHtml + errBanner + '<div class="user-list">' + rowsHtml + "</div>";
+  }
+
+  function renderMain() {
+    const user = state.user || {};
+    const isAdmin = user.role === "admin";
+    return (
+      '<header class="app-header">' +
+        '<div class="app-header-inner">' +
+          '<div class="header-left">' +
+            '<div class="brand-mark brand-mark-sm">' + ICONS.activity + "</div>" +
+            '<div class="header-title-wrap">' +
+              '<h1 class="header-title">节点流量统计</h1>' +
+              '<div class="header-user">' +
+                '<span class="header-username">' + esc(user.username) + "</span>" +
+                '<span class="badge ' + (isAdmin ? "badge-accent" : "badge-muted") + '">' + (isAdmin ? "管理员" : "普通用户") + "</span>" +
+              "</div>" +
+            "</div>" +
+          "</div>" +
+          '<div class="header-actions">' +
+            themeBtnHtml() +
+            '<button type="button" class="btn btn-ghost btn-icon btn-icon-responsive" data-action="open-pw" aria-label="修改密码" title="修改密码">' + ICONS.key + '<span class="header-btn-text">修改密码</span></button>' +
+            '<button type="button" class="btn btn-ghost btn-icon btn-icon-responsive" data-action="logout" aria-label="退出登录" title="退出登录">' + ICONS.logout + '<span class="header-btn-text">退出</span></button>' +
+          "</div>" +
+        "</div>" +
+      "</header>" +
+      '<main class="app-main">' +
+        (isAdmin
+          ? '<nav class="tabs" role="tablist" aria-label="功能切换">' +
+              '<button type="button" role="tab" class="tab-btn' + (state.tab === "stats" ? " active" : "") + '" aria-selected="' + (state.tab === "stats") + '" data-tab="stats">' + ICONS.barChart + "<span>流量概览</span></button>" +
+              '<button type="button" role="tab" class="tab-btn' + (state.tab === "users" ? " active" : "") + '" aria-selected="' + (state.tab === "users") + '" data-tab="users">' + ICONS.users + "<span>用户管理</span></button>" +
+            "</nav>"
+          : "") +
+        (isAdmin && state.tab === "users" ? renderUsersTab() : renderStatsTab()) +
+      "</main>"
+    );
+  }
+
+  function render() {
+    renderDemoBar();
+    const app = document.getElementById("app");
+    if (state.view === "boot") app.innerHTML = renderBoot();
+    else if (state.view === "boot-error") app.innerHTML = renderBootError();
+    else if (state.view === "login") app.innerHTML = renderLogin();
+    else if (state.view === "change-password") app.innerHTML = renderChangePassword();
+    else app.innerHTML = renderMain();
+    bindViewEvents();
+  }
+
+  /* ===== Event Binding ===== */
+  function bindViewEvents() {
+    // Password visibility toggles
+    document.querySelectorAll("[data-toggle-pw]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        const id = btn.getAttribute("data-toggle-pw");
+        const inp = document.getElementById(id);
+        if (!inp) return;
+        const showing = inp.type === "text";
+        inp.type = showing ? "password" : "text";
+        btn.innerHTML = showing ? ICONS.eye : ICONS.eyeOff;
+        btn.setAttribute("aria-label", showing ? "显示密码" : "隐藏密码");
+      });
+    });
+
+    // Theme toggle
+    document.querySelectorAll("[data-action='toggle-theme']").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        applyTheme(state.theme === "dark" ? "light" : "dark");
+      });
+    });
+
+    // Login form
+    const loginForm = document.getElementById("login-form");
+    if (loginForm) {
+      loginForm.addEventListener("submit", async function (e) {
+        e.preventDefault();
+        if (state.loginSubmitting || (state.lockedUntil && state.lockedUntil > Date.now())) return;
+        const username = (document.getElementById("login-username").value || "").trim();
+        const password = document.getElementById("login-password").value || "";
+        if (!username || !password) {
+          state.loginError = "请输入用户名和密码";
+          render();
+          const uEl = document.getElementById("login-username");
+          const pEl = document.getElementById("login-password");
+          if (uEl) uEl.value = username;
+          if (pEl) pEl.value = password;
+          return;
+        }
+        state.loginSubmitting = true;
+        state.loginError = "";
+        const savedUser = username;
+        const savedPass = password;
+        const submitBtn = document.getElementById("login-submit");
+        if (submitBtn) {
+          submitBtn.disabled = true;
+          submitBtn.textContent = "登录中…";
+        }
+        try {
+          const res = await apiRequest("api/login", {
+            method: "POST",
+            body: { username: username, password: password }
+          }, { skipAuthRedirect: true, skipForcePwRedirect: true });
+          state.loginSubmitting = false;
+          stopLockTimer();
+          state.lockedUntil = null;
+          state.user = res;
+          if (res.must_change_password) {
+            state.pwError = "";
+            state.view = "change-password";
+            render();
+          } else {
+            await enterMain();
+          }
+        } catch (err) {
+          state.loginSubmitting = false;
+          if (err.status === 423 && err.data && err.data.locked_until) {
+            state.loginError = "";
+            render();
+            startLockTimer(err.data.locked_until);
+          } else {
+            state.loginError = err.message || "登录失败，请重试";
+            render();
+          }
+          const uEl = document.getElementById("login-username");
+          const pEl = document.getElementById("login-password");
+          if (uEl) uEl.value = savedUser;
+          if (pEl) pEl.value = savedPass;
+        }
+      });
+    }
+
+    // Change password form
+    const pwForm = document.getElementById("pw-form");
+    if (pwForm) {
+      const showPwErr = function (msg) {
+        state.pwError = msg;
+        const el = document.getElementById("pw-error");
+        if (!el) { render(); return; }
+        if (!msg) {
+          el.classList.add("hidden");
+          el.innerHTML = "";
+        } else {
+          el.classList.remove("hidden");
+          el.innerHTML = ICONS.alert + "<span>" + esc(msg) + "</span>";
+        }
+      };
+      pwForm.addEventListener("submit", async function (e) {
+        e.preventDefault();
+        if (state.pwSubmitting) return;
+        const oldPw = document.getElementById("pw-old").value || "";
+        const newPw = document.getElementById("pw-new").value || "";
+        const confirmPw = document.getElementById("pw-confirm").value || "";
+        if (!oldPw || !newPw || !confirmPw) return showPwErr("请完整填写所有密码项");
+        if (newPw.length < 8) return showPwErr("新密码长度不能少于 8 位");
+        if (newPw !== confirmPw) return showPwErr("两次输入的新密码不一致");
+        if (newPw === oldPw) return showPwErr("新密码不能与原密码相同");
+        state.pwSubmitting = true;
+        showPwErr("");
+        const submitBtn = pwForm.querySelector("button[type='submit']");
+        if (submitBtn) {
+          submitBtn.disabled = true;
+          submitBtn.textContent = "提交中…";
+        }
+        try {
+          await apiRequest("api/change-password", {
+            method: "POST",
+            body: { old_password: oldPw, new_password: newPw }
+          }, { skipForcePwRedirect: true });
+          state.pwSubmitting = false;
+          if (state.user) state.user.must_change_password = false;
+          showToast("密码修改成功");
+          await enterMain();
+        } catch (err) {
+          state.pwSubmitting = false;
+          if (state.view === "change-password") {
+            if (submitBtn) {
+              submitBtn.disabled = false;
+              submitBtn.textContent = "保存新密码";
+            }
+            showPwErr(err.message || "修改密码失败，请重试");
+          }
+        }
+      });
+    }
+
+    // Month select
+    const monthSelect = document.getElementById("month-select");
+    if (monthSelect) {
+      monthSelect.addEventListener("change", function () {
+        fetchStats(monthSelect.value);
+      });
+    }
+
+    // Sort select
+    const sortSelect = document.getElementById("sort-select");
+    if (sortSelect) {
+      sortSelect.addEventListener("change", function () {
+        state.sortBy = sortSelect.value;
+        render();
+      });
+    }
+
+    // Owner filter pills
+    document.querySelectorAll("[data-owner-filter]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        state.ownerFilter = btn.getAttribute("data-owner-filter") || "ALL";
+        render();
+      });
+    });
+
+    // Admin tabs
+    document.querySelectorAll("[data-tab]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        const next = btn.getAttribute("data-tab");
+        if (next === state.tab) return;
+        state.tab = next;
+        render();
+        if (next === "users" && !state.users && !state.usersLoading) {
+          fetchUsers();
+        }
+      });
+    });
+
+    // Generic actions
+    document.querySelectorAll("[data-action]").forEach(function (btn) {
+      const action = btn.getAttribute("data-action");
+      if (action === "toggle-theme") return;
+      btn.addEventListener("click", function () {
+        if (action === "retry-boot") boot();
+        else if (action === "goto-login") { state.view = "login"; render(); }
+        else if (action === "logout") handleLogout();
+        else if (action === "open-pw") { state.pwError = ""; state.view = "change-password"; render(); }
+        else if (action === "back-main") { state.view = "main"; render(); }
+        else if (action === "refresh-stats") fetchStats();
+        else if (action === "pool-set-used") openPoolSetUsedModal(btn.getAttribute("data-server") || "vultr");
+        else if (action === "refresh-users") fetchUsers();
+        else if (action === "create-user") openCreateUserModal();
+        else if (action === "create-device") openCreateDeviceModal(btn.getAttribute("data-username"));
+        else if (action === "download-config") downloadConfig(btn.getAttribute("data-id"));
+        else if (action === "copy-sub-link") handleCopySubLink(btn.getAttribute("data-id"));
+        else if (action === "reset-sub-link") openResetSubLinkModal(btn.getAttribute("data-id"));
+        else if (action === "rename-device") openRenameModal(btn.getAttribute("data-id"));
+        else if (action === "assign-device") openAssignModal(btn.getAttribute("data-id"));
+        else if (action === "toggle-device") openToggleDeviceModal(btn.getAttribute("data-id"));
+        else if (action === "delete-device") openDeleteDeviceModal(btn.getAttribute("data-id"));
+        else if (action === "reset-pw") openResetPasswordModal(btn.getAttribute("data-username"));
+        else if (action === "toggle-user") openToggleUserModal(btn.getAttribute("data-username"), btn.getAttribute("data-enabled") === "1");
+        else if (action === "delete-user") openDeleteUserModal(btn.getAttribute("data-username"));
+      });
+    });
+  }
+
+  /* ===== Init ===== */
+  applyTheme(state.theme);
+  boot();
+})();
+</script>
+</body>
+</html>

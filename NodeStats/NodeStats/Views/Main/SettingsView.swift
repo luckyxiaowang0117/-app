@@ -1,0 +1,153 @@
+import SwiftUI
+
+struct SettingsView: View {
+    @EnvironmentObject private var appState: AppState
+
+    @State private var showLogoutConfirm = false
+    @State private var checkingHealth = false
+    @State private var healthStatusText: String?
+    @State private var healthIsOK: Bool?
+
+    var body: some View {
+        NavigationStack {
+            List {
+                // 账号信息
+                if let user = appState.user {
+                    Section("当前账号") {
+                        HStack(spacing: 12) {
+                            ZStack {
+                                Circle()
+                                    .fill(AppTheme.accentSoft)
+                                    .frame(width: 44, height: 44)
+                                Text(String(user.username.prefix(1)).uppercased())
+                                    .font(.headline.weight(.bold))
+                                    .foregroundStyle(AppTheme.accent)
+                            }
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(user.username)
+                                    .font(.headline)
+                                    .foregroundStyle(AppTheme.textPrimary)
+                                StatusBadge(
+                                    text: user.roleDisplayName,
+                                    foreground: user.isAdmin ? AppTheme.accent : AppTheme.textSecondary,
+                                    background: user.isAdmin ? AppTheme.accentSoft : AppTheme.subtleBackground
+                                )
+                            }
+                        }
+                        .padding(.vertical, 4)
+
+                        NavigationLink {
+                            ChangePasswordView(isForced: false)
+                        } label: {
+                            Label("修改密码", systemImage: "key")
+                        }
+                    }
+                }
+
+                // 外观设置
+                Section("外观") {
+                    Picker("主题模式", selection: Binding(
+                        get: { appState.appearanceMode },
+                        set: { appState.setAppearance($0) }
+                    )) {
+                        ForEach(AppearanceMode.allCases) { mode in
+                            Text(mode.label).tag(mode)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                }
+
+                // 服务器信息
+                Section("服务器") {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("后端地址（只读）")
+                            .font(.caption)
+                            .foregroundStyle(AppTheme.textMuted)
+                        Text(AppConfig.baseURLString)
+                            .font(.subheadline)
+                            .foregroundStyle(AppTheme.textPrimary)
+                            .textSelection(.enabled)
+                    }
+                    .padding(.vertical, 2)
+
+                    Button {
+                        checkHealth()
+                    } label: {
+                        HStack {
+                            Label("连通性检查", systemImage: "network")
+                                .foregroundStyle(AppTheme.textPrimary)
+                            Spacer()
+                            if checkingHealth {
+                                ProgressView()
+                                    .tint(AppTheme.accent)
+                            } else if let text = healthStatusText {
+                                Text(text)
+                                    .font(.caption.weight(.medium))
+                                    .foregroundStyle(healthIsOK == true ? AppTheme.online : AppTheme.danger)
+                            }
+                        }
+                    }
+                    .disabled(checkingHealth)
+                }
+
+                // 关于
+                Section("关于") {
+                    HStack {
+                        Text("App 版本")
+                        Spacer()
+                        Text(AppConfig.appVersion)
+                            .foregroundStyle(AppTheme.textSecondary)
+                            .monospacedDigit()
+                    }
+                }
+
+                // 退出登录
+                Section {
+                    Button(role: .destructive) {
+                        showLogoutConfirm = true
+                    } label: {
+                        HStack {
+                            Spacer()
+                            Text("退出登录")
+                                .fontWeight(.semibold)
+                            Spacer()
+                        }
+                    }
+                }
+            }
+            .scrollContentBackground(.hidden)
+            .background(AppTheme.background.ignoresSafeArea())
+            .navigationTitle("设置")
+            .confirmationDialog(
+                "退出登录",
+                isPresented: $showLogoutConfirm,
+                titleVisibility: .visible
+            ) {
+                Button("退出登录", role: .destructive) {
+                    Task { await appState.logout() }
+                }
+                Button("取消", role: .cancel) {}
+            } message: {
+                Text("退出后将清除本机保存的登录会话 Cookie，下次使用需重新登录。")
+            }
+        }
+    }
+
+    private func checkHealth() {
+        checkingHealth = true
+        healthStatusText = nil
+        healthIsOK = nil
+        Task {
+            defer { checkingHealth = false }
+            do {
+                let res = try await APIClient.shared.checkHealth()
+                healthIsOK = res.ok
+                healthStatusText = res.ok ? "连接正常" : "响应异常"
+            } catch {
+                healthIsOK = false
+                healthStatusText = "连接失败"
+                appState.showToast(error.localizedDescription, kind: .error)
+            }
+        }
+    }
+}

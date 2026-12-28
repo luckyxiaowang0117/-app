@@ -32,6 +32,25 @@ struct TrafficWidgetProvider: AppIntentTimelineProvider {
     }
 
     func timeline(for configuration: SelectPoolIntent, in context: Context) async -> Timeline<TrafficWidgetEntry> {
+        let cached = WidgetDataStore.load()
+
+        // 若主 App 刚同步过（5 分钟内），直接秒回本地缓存，避免刚添加小组件时卡在骨架占位屏
+        if let cached, Date().timeIntervalSince(cached.updatedAt) < 300 {
+            let entry = TrafficWidgetEntry(
+                date: Date(),
+                snapshot: cached,
+                selectedServer: configuration.pool.rawValue,
+                selectedUsername: configuration.user?.id,
+                isPlaceholder: false
+            )
+            let nextRefresh = Calendar.current.date(
+                byAdding: .minute,
+                value: WidgetConstants.autoRefreshIntervalMinutes,
+                to: Date()
+            ) ?? Date().addingTimeInterval(TimeInterval(WidgetConstants.autoRefreshIntervalMinutes * 60))
+            return Timeline(entries: [entry], policy: .after(nextRefresh))
+        }
+
         let result = await WidgetStatsFetcher.fetchLatest()
         let nextMinutes: Int
         let snapshot: WidgetSnapshot?
@@ -47,11 +66,11 @@ struct TrafficWidgetProvider: AppIntentTimelineProvider {
             snapshot = nil
             nextMinutes = WidgetConstants.autoRefreshIntervalMinutes
         case .noSession:
-            snapshot = WidgetDataStore.load()
+            snapshot = cached
             nextMinutes = WidgetConstants.autoRefreshIntervalMinutes
         case .failure:
-            // 网络临时异常时保留上次缓存快照，15 分钟后自动重试
-            snapshot = WidgetDataStore.load()
+            // 网络临时异常或超时时立即保留上次缓存快照，15 分钟后自动重试
+            snapshot = cached
             nextMinutes = WidgetConstants.retryIntervalMinutes
         }
 
@@ -183,15 +202,21 @@ private enum WidgetStatsFetcher {
             return .failure
         }
 
-        var req = URLRequest(url: url, timeoutInterval: 10)
+        var req = URLRequest(url: url, timeoutInterval: 5)
         req.httpMethod = "GET"
         req.assumesHTTP3Capable = false
         req.cachePolicy = .reloadIgnoringLocalCacheData
         req.setValue("application/json", forHTTPHeaderField: "Accept")
         req.setValue("session=\(sessionValue)", forHTTPHeaderField: "Cookie")
 
+        let config = URLSessionConfiguration.ephemeral
+        config.waitsForConnectivity = false
+        config.timeoutIntervalForRequest = 5
+        config.timeoutIntervalForResource = 6
+        let session = URLSession(configuration: config)
+
         do {
-            let (data, response) = try await URLSession.shared.data(for: req)
+            let (data, response) = try await session.data(for: req)
             guard let http = response as? HTTPURLResponse else { return .failure }
             if http.statusCode == 401 { return .unauthorized }
             guard (200...299).contains(http.statusCode) else { return .failure }

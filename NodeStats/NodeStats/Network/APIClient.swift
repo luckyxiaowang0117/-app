@@ -199,7 +199,12 @@ final class APIClient {
         let response: URLResponse
         do {
             (data, response) = try await session.data(for: req)
+        } catch is CancellationError {
+            throw CancellationError()
         } catch let urlError as URLError {
+            if urlError.code == .cancelled {
+                throw CancellationError()
+            }
             if urlError.code == .notConnectedToInternet || urlError.code == .networkConnectionLost {
                 if mayRestart {
                     throw APIError.network("请求中断，可能因节点正在短暂重启。请稍后刷新确认结果。")
@@ -213,6 +218,9 @@ final class APIClient {
             }
             throw APIError.network(mayRestart ? "请求中断，可能因节点正在短暂重启。请稍后刷新确认结果。" : "网络请求失败：\(urlError.localizedDescription)")
         } catch {
+            if (error as NSError).code == NSURLErrorCancelled {
+                throw CancellationError()
+            }
             throw APIError.network("网络请求失败：\(error.localizedDescription)")
         }
 

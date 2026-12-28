@@ -13,6 +13,8 @@ final class AdminViewModel: ObservableObject {
 
         do {
             users = try await APIClient.shared.fetchAdminUsers()
+        } catch is CancellationError {
+            // 忽略任务取消
         } catch {
             errorMessage = error.localizedDescription
         }

@@ -90,6 +90,8 @@ final class StatsViewModel: ObservableObject {
             }
             validateOwnerFilter()
             syncWidgetSnapshotIfCurrentMonth(fetchedStats)
+        } catch is CancellationError {
+            // 视图切换或下拉手势中断时忽略取消错误
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -110,6 +112,8 @@ final class StatsViewModel: ObservableObject {
             selectedMonth = fetched.month
             validateOwnerFilter()
             syncWidgetSnapshotIfCurrentMonth(fetched)
+        } catch is CancellationError {
+            // 下拉刷新手势中断或任务取消时不展示错误提示
         } catch {
             errorMessage = error.localizedDescription
         }

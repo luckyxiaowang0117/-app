@@ -1,0 +1,1333 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>节点流量统计 — iOS 流量概览 V2 定版预览</title>
+<style>
+  :root {
+    --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Helvetica Neue", Arial, sans-serif;
+
+    --phone-bg: #090e16;
+    --surface: rgba(20, 27, 38, 0.88);
+    --surface-2: rgba(255, 255, 255, 0.042);
+    --subtle: rgba(255, 255, 255, 0.06);
+    --border: rgba(255, 255, 255, 0.09);
+    --border-bright: rgba(255, 255, 255, 0.16);
+    --track: rgba(255, 255, 255, 0.09);
+
+    --text: #f1f5f9;
+    --text-2: #9fb0c4;
+    --text-3: #64748b;
+
+    --accent: #2dd4bf;
+    --accent-soft: rgba(45, 212, 191, 0.14);
+    --online: #22c55e;
+    --online-soft: rgba(34, 197, 94, 0.14);
+    --warn: #f59e0b;
+    --warn-soft: rgba(245, 158, 11, 0.14);
+    --danger: #ef4444;
+    --danger-soft: rgba(239, 68, 68, 0.15);
+    --muted-tag-bg: rgba(148, 163, 184, 0.14);
+    --muted-tag-fg: #94a3b8;
+
+    --w-top: #101926;
+    --w-bot: #0b111a;
+
+    --ambient:
+      radial-gradient(ellipse 65% 45% at 15% 10%, rgba(45, 212, 191, 0.14), transparent 60%),
+      radial-gradient(ellipse 50% 42% at 85% 24%, rgba(56, 189, 248, 0.10), transparent 60%),
+      linear-gradient(160deg, #05080d 0%, #0b111a 55%, #06090f 100%);
+    --phone-shadow:
+      0 36px 90px rgba(0, 0, 0, 0.65),
+      0 0 0 1px rgba(255, 255, 255, 0.12),
+      inset 0 1px 0 rgba(255, 255, 255, 0.12);
+    --widget-shadow:
+      0 22px 50px rgba(0, 0, 0, 0.48),
+      0 0 0 1px rgba(255, 255, 255, 0.10),
+      inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  }
+
+  [data-theme="light"] {
+    --phone-bg: #f3f6fa;
+    --surface: rgba(255, 255, 255, 0.94);
+    --surface-2: rgba(15, 23, 42, 0.032);
+    --subtle: rgba(15, 23, 42, 0.052);
+    --border: rgba(15, 23, 42, 0.085);
+    --border-bright: rgba(15, 23, 42, 0.16);
+    --track: rgba(15, 23, 42, 0.09);
+
+    --text: #0f172a;
+    --text-2: #475569;
+    --text-3: #64748b;
+
+    --accent: #0f766e;
+    --accent-soft: rgba(15, 118, 110, 0.10);
+    --online: #16a34a;
+    --online-soft: rgba(22, 163, 74, 0.12);
+    --warn: #b45309;
+    --warn-soft: rgba(217, 119, 6, 0.12);
+    --danger: #dc2626;
+    --danger-soft: rgba(220, 38, 38, 0.10);
+    --muted-tag-bg: rgba(100, 116, 139, 0.12);
+    --muted-tag-fg: #64748b;
+
+    --w-top: #ffffff;
+    --w-bot: #f2f6fb;
+
+    --ambient:
+      radial-gradient(ellipse 65% 45% at 15% 10%, rgba(20, 184, 166, 0.15), transparent 60%),
+      radial-gradient(ellipse 50% 42% at 85% 24%, rgba(56, 189, 248, 0.12), transparent 60%),
+      linear-gradient(160deg, #e5ebf3 0%, #eff4f9 55%, #e3eaf2 100%);
+    --phone-shadow:
+      0 30px 72px rgba(15, 23, 42, 0.18),
+      0 0 0 1px rgba(15, 23, 42, 0.09),
+      inset 0 1px 0 rgba(255, 255, 255, 0.9);
+    --widget-shadow:
+      0 18px 40px rgba(15, 23, 42, 0.14),
+      0 0 0 1px rgba(15, 23, 42, 0.08),
+      inset 0 1px 0 rgba(255, 255, 255, 0.95);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: var(--font-sans);
+    background: var(--ambient);
+    background-attachment: fixed;
+    color: var(--text);
+    min-height: 100vh;
+    padding: 20px 20px 64px;
+    -webkit-font-smoothing: antialiased;
+  }
+  .tabular { font-variant-numeric: tabular-nums; }
+  button { font: inherit; color: inherit; }
+
+  .wrap { max-width: 1040px; margin: 0 auto; display: flex; flex-direction: column; gap: 18px; }
+
+  /* 顶部演示控制台 */
+  .demo-bar {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+    padding: 10px 15px; border-radius: 14px;
+    background: var(--surface); border: 1px solid var(--border); backdrop-filter: blur(22px);
+    font-size: 12px;
+  }
+  .demo-title { font-weight: 720; letter-spacing: -0.01em; }
+  .demo-sub { color: var(--text-3); margin-left: 8px; }
+  .controls { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+
+  .seg {
+    display: inline-flex; padding: 2.5px; border-radius: 9px;
+    background: var(--subtle); border: 1px solid var(--border);
+  }
+  .seg button {
+    border: none; background: transparent; color: var(--text-2);
+    font-size: 11.2px; font-weight: 500;
+    padding: 4px 9px; border-radius: 6.5px; cursor: pointer;
+    transition: all 150ms cubic-bezier(.22,.61,.36,1); white-space: nowrap;
+  }
+  .seg button.active {
+    background: var(--accent-soft); color: var(--accent); font-weight: 660;
+  }
+
+  /* 主布局 */
+  .grid {
+    display: grid;
+    grid-template-columns: 398px 1fr;
+    gap: 28px;
+    align-items: start;
+  }
+  @media (max-width: 880px) {
+    .grid { grid-template-columns: 1fr; justify-items: center; }
+  }
+
+  /* iPhone 外框 */
+  .phone {
+    width: 398px;
+    border-radius: 50px;
+    padding: 11px;
+    background: linear-gradient(155deg, rgba(255,255,255,0.14), rgba(255,255,255,0.04));
+    box-shadow: var(--phone-shadow);
+    position: relative;
+  }
+  [data-theme="light"] .phone {
+    background: linear-gradient(155deg, #d7dfe8, #c5cfdc);
+  }
+  .screen {
+    background: var(--phone-bg);
+    border-radius: 40px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    height: 824px;
+    position: relative;
+  }
+
+  /* 状态栏 + 灵动岛 */
+  .statusbar {
+    height: 46px; padding: 14px 26px 0;
+    display: flex; align-items: center; justify-content: space-between;
+    font-size: 13px; font-weight: 650; position: relative; flex-shrink: 0;
+  }
+  .island {
+    position: absolute; left: 50%; top: 10px; transform: translateX(-50%);
+    width: 112px; height: 30px; border-radius: 99px; background: #000;
+  }
+  .sb-right { display: flex; align-items: center; gap: 5px; font-size: 11px; }
+
+  /* 顶部导航 */
+  .nav {
+    padding: 6px 18px 8px;
+    display: flex; align-items: center; justify-content: space-between; flex-shrink: 0;
+  }
+  .nav-left { display: flex; align-items: center; gap: 8px; }
+  .nav h1 { font-size: 25px; font-weight: 760; letter-spacing: -0.03em; }
+  .live-pill {
+    display: inline-flex; align-items: center; gap: 5px;
+    padding: 3px 8px; border-radius: 99px;
+    font-size: 10px; font-weight: 650;
+  }
+  .pulse {
+    width: 6px; height: 6px; border-radius: 50%; background: var(--online);
+    animation: pulse 2.2s ease-in-out infinite;
+  }
+  @keyframes pulse {
+    0%,100% { opacity: 1; box-shadow: 0 0 0 0 rgba(34,197,94,0.45); }
+    50% { opacity: 0.72; box-shadow: 0 0 0 5px rgba(34,197,94,0); }
+  }
+  .icon-btn {
+    width: 34px; height: 34px; border-radius: 50%;
+    border: 1px solid var(--border); background: var(--surface);
+    display: grid; place-items: center; cursor: pointer;
+    color: var(--text); transition: transform 140ms ease;
+  }
+  .icon-btn:active { transform: scale(0.92); }
+
+  /* 可滚动主内容 */
+  .scroll {
+    flex: 1; overflow-y: auto; padding: 2px 14px 22px;
+    display: flex; flex-direction: column; gap: 12px;
+    scrollbar-width: none;
+  }
+  .scroll > * { flex-shrink: 0; }
+  .scroll::-webkit-scrollbar { display: none; }
+
+  .toolbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .month-chip {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 5.5px 10.5px; border-radius: 10px;
+    background: var(--surface); border: 1px solid var(--border);
+    font-size: 11.8px; font-weight: 600; cursor: pointer;
+  }
+  .sync-hint { font-size: 10px; color: var(--text-3); display: inline-flex; align-items: center; gap: 4px; }
+
+  /* 卡片通用 */
+  .card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 20px; padding: 15px; position: relative; overflow: hidden;
+  }
+  .badge {
+    display: inline-flex; align-items: center; gap: 4px;
+    padding: 2.5px 7.5px; border-radius: 99px;
+    font-size: 10px; font-weight: 660; white-space: nowrap;
+  }
+
+  /* Hero 主力大卡 */
+  .hero {
+    border-color: var(--border-bright);
+    background:
+      radial-gradient(ellipse 90% 60% at 88% 0%, var(--accent-soft), transparent 62%),
+      var(--surface);
+  }
+  .hero-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+  .hero-title { display: flex; align-items: center; gap: 6px; font-size: 15px; font-weight: 720; }
+  .hero-sub { font-size: 10.2px; color: var(--text-3); margin-top: 2px; }
+
+  .hero-mid { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 12px 0 11px; }
+  .hero-num-row { display: flex; align-items: baseline; gap: 4px; flex-wrap: wrap; }
+  .hero-num { font-size: 31px; font-weight: 780; letter-spacing: -0.03em; line-height: 1.05; }
+  .hero-unit { font-size: 12.5px; font-weight: 650; color: var(--text-2); }
+  .hero-total { font-size: 11.2px; color: var(--text-3); }
+  .hero-health { font-size: 10.8px; margin-top: 5px; color: var(--text-2); }
+  .hero-health b { font-weight: 660; }
+
+  .ring-wrap { position: relative; width: 76px; height: 76px; flex-shrink: 0; }
+  .ring-wrap svg { width: 76px; height: 76px; transform: rotate(-90deg); }
+  .ring-bg { fill: none; stroke: var(--track); stroke-width: 6.5; }
+  .ring-fg { fill: none; stroke-width: 6.5; stroke-linecap: round; transition: stroke-dashoffset 600ms cubic-bezier(.22,.61,.36,1), stroke 260ms ease; }
+  .ring-center {
+    position: absolute; inset: 0;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+  }
+  .ring-pct { font-size: 13.5px; font-weight: 760; line-height: 1.1; }
+  .ring-lbl { font-size: 8.5px; color: var(--text-3); margin-top: 1px; }
+
+  .bar-track { height: 7px; border-radius: 99px; background: var(--track); overflow: hidden; }
+  .bar-fill { height: 100%; border-radius: 99px; transition: width 550ms cubic-bezier(.22,.61,.36,1); position: relative; }
+  .bar-fill::after {
+    content: ""; position: absolute; inset: 0;
+    background: linear-gradient(90deg, transparent, rgba(255,255,255,0.28), transparent);
+    animation: shimmer 3s ease-in-out infinite;
+  }
+  @keyframes shimmer { 0% { transform: translateX(-100%); } 100% { transform: translateX(100%); } }
+
+  .metrics-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 11px; }
+  .metric-box {
+    background: var(--surface-2); border: 1px solid var(--border);
+    border-radius: 12px; padding: 8px 10px;
+    display: flex; flex-direction: column; gap: 2px;
+  }
+  .metric-k { font-size: 10px; color: var(--text-3); font-weight: 500; }
+  .metric-v { font-size: 13.8px; font-weight: 720; letter-spacing: -0.01em; }
+  .metric-note { font-size: 9.3px; color: var(--text-3); }
+
+  .hero-foot {
+    margin-top: 11px; padding-top: 9px; border-top: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between;
+    font-size: 10.2px; color: var(--text-3);
+  }
+  .calibrate-btn {
+    border: none; background: var(--accent-soft); color: var(--accent);
+    padding: 3px 8px; border-radius: 7px; font-size: 10px; font-weight: 660; cursor: pointer;
+  }
+
+  /* 即将到期双卡 */
+  .section-row {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 2px 2px 0; font-size: 11.2px; font-weight: 660; color: var(--text-2);
+  }
+  .retire-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }
+  .retire-card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 15px; padding: 11px 12px;
+    display: flex; flex-direction: column; gap: 6px;
+    cursor: pointer; transition: transform 140ms ease, border-color 140ms ease;
+    text-align: left;
+  }
+  .retire-card:hover { border-color: var(--border-bright); }
+  .retire-card:active { transform: scale(0.98); }
+  .rc-top { display: flex; align-items: center; justify-content: space-between; gap: 4px; width: 100%; }
+  .rc-name { font-size: 11.8px; font-weight: 680; }
+  .rc-num { font-size: 15.5px; font-weight: 750; }
+  .rc-sub { font-size: 9.8px; color: var(--text-3); display: flex; justify-content: space-between; }
+
+  /* 用户排行（可点击跨 Tab 联动） */
+  .card-head { display: flex; align-items: flex-start; justify-content: space-between; margin-bottom: 9px; }
+  .card-h { font-size: 13.5px; font-weight: 720; }
+  .card-sub { font-size: 9.8px; color: var(--text-3); margin-top: 1px; }
+  .user-list { display: flex; flex-direction: column; gap: 5px; }
+  .u-row {
+    display: flex; flex-direction: column; gap: 4px;
+    padding: 6px 8px; margin: 0 -8px; border-radius: 10px;
+    cursor: pointer; transition: background 140ms ease;
+  }
+  .u-row:hover { background: var(--surface-2); }
+  .u-row:active { background: var(--subtle); }
+  .u-meta { display: flex; align-items: center; justify-content: space-between; font-size: 11.5px; }
+  .u-name { font-weight: 660; }
+  .u-info { color: var(--text-3); font-size: 9.8px; margin-left: 5px; }
+  .u-right { display: inline-flex; align-items: center; gap: 4px; }
+  .u-val { font-weight: 680; }
+  .u-today { color: var(--text-3); font-size: 9.8px; font-weight: 500; }
+  .chev { color: var(--text-3); font-size: 11px; }
+  .mini-track { height: 5px; border-radius: 99px; background: var(--track); overflow: hidden; }
+  .mini-fill { height: 100%; border-radius: 99px; background: linear-gradient(90deg, var(--accent), #38bdf8); }
+  .gap-note {
+    margin-top: 8px; padding: 6px 9px; border-radius: 9px;
+    background: var(--surface-2); border: 1px dashed var(--border);
+    font-size: 9.8px; color: var(--text-3); line-height: 1.45;
+  }
+
+  /* 设备柱状图 */
+  .pool-pills { display: flex; gap: 4px; }
+  .pool-pill {
+    border: 1px solid var(--border); background: var(--subtle); color: var(--text-2);
+    padding: 3px 7px; border-radius: 7px; font-size: 9.8px; font-weight: 600; cursor: pointer;
+  }
+  .pool-pill.active { background: var(--accent-soft); color: var(--accent); border-color: transparent; }
+  .chart-tip {
+    font-size: 10px; color: var(--text-2);
+    background: var(--surface-2); border: 1px solid var(--border);
+    border-radius: 9px; padding: 5px 9px; margin-bottom: 6px;
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .chart {
+    display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px;
+    align-items: end; height: 116px; padding-top: 10px;
+  }
+  .col {
+    display: flex; flex-direction: column; align-items: center; gap: 4px;
+    height: 100%; justify-content: flex-end; cursor: pointer;
+  }
+  .col-val { font-size: 9.2px; font-weight: 660; color: var(--text-2); }
+  .col-bar {
+    width: 100%; max-width: 34px; border-radius: 7px 7px 3px 3px;
+    background: linear-gradient(180deg, var(--accent), rgba(56, 189, 248, 0.72));
+    transition: height 420ms cubic-bezier(.22,.61,.36,1), opacity 160ms ease, transform 160ms ease;
+    min-height: 6px; opacity: 0.84;
+  }
+  .col.selected .col-bar { opacity: 1; transform: scaleX(1.06); box-shadow: 0 0 0 2px var(--accent-soft); }
+  .col.selected .col-val { color: var(--accent); }
+  .col-lbl {
+    font-size: 9px; color: var(--text-3); text-align: center;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; width: 100%;
+  }
+
+  /* 在线设备横条（按设备类型图标） */
+  .online-head {
+    display: flex; align-items: center; justify-content: space-between;
+    font-size: 11.2px; font-weight: 660; color: var(--text-2); padding: 2px 2px 0;
+  }
+  .online-link {
+    border: none; background: transparent; color: var(--accent);
+    font-size: 10.5px; font-weight: 620; cursor: pointer;
+  }
+  .online-grid {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 8px;
+  }
+  .online-tile {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 14px; padding: 10px 10.5px;
+    display: flex; align-items: center; gap: 9px;
+    cursor: pointer; transition: border-color 140ms ease, transform 120ms ease;
+    text-align: left; min-width: 0;
+  }
+  .online-tile:hover { border-color: var(--accent); }
+  .online-tile:active { transform: scale(0.97); }
+  .ot-meta { display: flex; flex-direction: column; gap: 1.5px; min-width: 0; flex: 1; }
+  .ot-name { font-size: 11.2px; font-weight: 680; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ot-sub { font-size: 9.4px; color: var(--text-3); display: flex; align-items: center; justify-content: space-between; gap: 4px; }
+  .ot-val { color: var(--accent); font-weight: 660; }
+
+  .dev-ico-box {
+    width: 34px; height: 34px; border-radius: 10px;
+    display: grid; place-items: center; position: relative; flex-shrink: 0;
+  }
+  .dev-ico-box.lg { width: 38px; height: 38px; border-radius: 11px; }
+  .dev-ico-box.iphone  { background: rgba(56, 189, 248, 0.14); color: #38bdf8; }
+  .dev-ico-box.android { background: rgba(34, 197, 94, 0.14); color: #22c55e; }
+  .dev-ico-box.mac     { background: rgba(167, 139, 250, 0.15); color: #a78bfa; }
+  .dev-ico-box.windows { background: rgba(59, 130, 246, 0.15); color: #60a5fa; }
+  .dev-ico-box.other   { background: var(--subtle); color: var(--text-2); }
+  .dev-ico-btn {
+    border: none; background: transparent; padding: 0; cursor: pointer;
+    border-radius: 11px; transition: transform 120ms ease; flex-shrink: 0;
+  }
+  .dev-ico-btn:active { transform: scale(0.92); }
+  .type-picker-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .tp-btn {
+    border: 1px solid var(--border); background: var(--surface);
+    border-radius: 12px; padding: 10px 11px;
+    display: flex; align-items: center; gap: 8px;
+    cursor: pointer; font-size: 12px; font-weight: 650; text-align: left;
+  }
+  .tp-btn.active { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+  .sheet-input {
+    width: 100%; padding: 10px 12px; border-radius: 11px;
+    border: 1px solid var(--border-bright); background: var(--surface);
+    color: var(--text); font-size: 13px; outline: none;
+  }
+  .dev-hint {
+    font-size: 9.8px; color: var(--text-3); padding: 0 2px;
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .dev-ico-dot {
+    position: absolute; right: -2px; bottom: -2px;
+    width: 9px; height: 9px; border-radius: 50%;
+    border: 1.8px solid var(--surface);
+  }
+  .dot-on { width: 6px; height: 6px; border-radius: 50%; background: var(--online); }
+
+  /* 升级版设备管理页 */
+  .kpi-strip { display: grid; grid-template-columns: repeat(4, 1fr); gap: 7px; }
+  .kpi-box {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 12px; padding: 8px 6px; text-align: center;
+    display: flex; flex-direction: column; gap: 2px;
+  }
+  .kpi-v { font-size: 13.5px; font-weight: 760; }
+  .kpi-k { font-size: 9px; color: var(--text-3); }
+
+  .search-box {
+    display: flex; align-items: center; gap: 7px;
+    padding: 8px 11px; border-radius: 12px;
+    background: var(--surface); border: 1px solid var(--border);
+    color: var(--text-3); font-size: 11.8px;
+  }
+  .search-box input {
+    flex: 1; border: none; background: transparent; outline: none;
+    color: var(--text); font-size: 11.8px;
+  }
+  .filter-bar { display: flex; align-items: center; gap: 6px; overflow-x: auto; scrollbar-width: none; padding-bottom: 1px; }
+  .filter-bar::-webkit-scrollbar { display: none; }
+  .filter-pill {
+    display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0;
+    padding: 4.5px 9.5px; border-radius: 99px;
+    background: var(--surface); border: 1px solid var(--border); color: var(--text-2);
+    font-size: 10.6px; font-weight: 620; cursor: pointer;
+  }
+  .filter-pill.active {
+    background: var(--accent-soft); color: var(--accent); border-color: transparent;
+  }
+  .type-legend {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 6px 10px; border-radius: 10px;
+    background: var(--surface-2); border: 1px solid var(--border);
+    font-size: 9.5px; color: var(--text-3);
+  }
+  .tl-item { display: inline-flex; align-items: center; gap: 4px; }
+  .tl-dot { width: 6px; height: 6px; border-radius: 2px; }
+
+  .dev-card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 16px; padding: 12px;
+    display: flex; flex-direction: column; gap: 9px;
+  }
+  .dev-card-top { display: flex; align-items: center; gap: 10px; }
+  .dev-card-l { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+  .dev-card-name {
+    font-size: 12.8px; font-weight: 700; display: flex; align-items: center; gap: 5px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .dev-type-tag {
+    font-size: 8.8px; font-weight: 650; padding: 1.5px 5px; border-radius: 5px;
+    background: var(--subtle); color: var(--text-2); flex-shrink: 0;
+  }
+  .dev-card-meta { font-size: 10px; color: var(--text-3); }
+  .dev-card-r { text-align: right; flex-shrink: 0; }
+  .dev-card-num { font-size: 14px; font-weight: 760; color: var(--accent); }
+  .dev-card-today { font-size: 9.6px; color: var(--text-3); }
+  .dev-card-actions {
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px;
+    padding-top: 8px; border-top: 1px solid var(--border);
+  }
+  .dev-act {
+    border: 1px solid var(--border); background: var(--surface-2); color: var(--text-2);
+    border-radius: 8px; padding: 5px 0; font-size: 9.8px; font-weight: 600;
+    cursor: pointer; transition: background 140ms ease, color 140ms ease;
+  }
+  .dev-act:hover { background: var(--accent-soft); color: var(--accent); border-color: transparent; }
+
+  .footnote { text-align: center; font-size: 9.8px; color: var(--text-3); padding: 2px 0 4px; }
+
+  /* 底部弹窗（到期池详情） */
+  .sheet-backdrop {
+    position: absolute; inset: 0; background: rgba(0, 0, 0, 0.48);
+    display: none; align-items: flex-end; z-index: 20;
+    backdrop-filter: blur(4px);
+  }
+  .sheet-backdrop.open { display: flex; }
+  .sheet {
+    width: 100%; background: var(--phone-bg);
+    border-top: 1px solid var(--border-bright);
+    border-radius: 26px 26px 0 0; padding: 12px 18px 28px;
+    display: flex; flex-direction: column; gap: 12px;
+  }
+  .grabber { width: 38px; height: 4px; border-radius: 99px; background: var(--border-bright); margin: 0 auto 2px; }
+  .sheet-row {
+    display: flex; justify-content: space-between; font-size: 12px;
+    padding: 8px 11px; border-radius: 10px; background: var(--surface); border: 1px solid var(--border);
+  }
+  .sheet-row span { color: var(--text-3); }
+  .sheet-close {
+    width: 100%; border: none; border-radius: 12px; padding: 10px;
+    background: var(--accent-soft); color: var(--accent); font-weight: 680; font-size: 13px; cursor: pointer;
+  }
+
+  /* 底部 TabBar */
+  .tabbar {
+    height: 76px; flex-shrink: 0;
+    background: var(--surface); border-top: 1px solid var(--border);
+    backdrop-filter: blur(22px);
+    display: grid; grid-template-columns: repeat(4, 1fr);
+    padding: 8px 8px 18px;
+  }
+  .tab {
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+    font-size: 10px; color: var(--text-3); font-weight: 550; cursor: pointer; border: none; background: transparent;
+  }
+  .tab.active { color: var(--accent); font-weight: 680; }
+  .tab svg { width: 20px; height: 20px; }
+
+  /* 右侧定版说明 + 中号小组件 */
+  .side { display: flex; flex-direction: column; gap: 16px; padding-top: 4px; }
+  .panel {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 20px; padding: 18px 20px;
+    display: flex; flex-direction: column; gap: 12px;
+  }
+  .panel h2 { font-size: 14.5px; font-weight: 720; letter-spacing: -0.01em; display: flex; align-items: center; gap: 8px; }
+  .panel p { font-size: 12px; color: var(--text-2); line-height: 1.55; }
+
+  .widget-stage {
+    padding: 24px 16px; border-radius: 18px;
+    background:
+      radial-gradient(ellipse 80% 70% at 20% 20%, rgba(56, 189, 248, 0.22), transparent 60%),
+      radial-gradient(ellipse 80% 70% at 80% 80%, rgba(45, 212, 191, 0.20), transparent 60%),
+      linear-gradient(145deg, #1b2838, #121b26);
+    display: flex; flex-direction: column; align-items: center; gap: 11px;
+  }
+  [data-theme="light"] .widget-stage {
+    background:
+      radial-gradient(ellipse 80% 70% at 20% 20%, rgba(56, 189, 248, 0.28), transparent 60%),
+      radial-gradient(ellipse 80% 70% at 80% 80%, rgba(45, 212, 191, 0.24), transparent 60%),
+      linear-gradient(145deg, #cfe0f0, #dce7f2);
+  }
+  .widget-label { font-size: 11px; color: rgba(255,255,255,0.85); font-weight: 560; }
+  [data-theme="light"] .widget-label { color: rgba(15,23,42,0.72); }
+
+  .widget-md {
+    width: 338px; height: 158px; border-radius: 24px; padding: 14px 15px;
+    background: linear-gradient(180deg, var(--w-top), var(--w-bot));
+    box-shadow: var(--widget-shadow);
+    display: flex; align-items: stretch; gap: 13px;
+  }
+  .w-left { flex: 1; display: flex; flex-direction: column; justify-content: space-between; min-width: 0; }
+  .w-head { display: flex; align-items: center; gap: 4px; }
+  .w-ico {
+    width: 16px; height: 16px; border-radius: 4.5px;
+    background: var(--accent-soft); color: var(--accent);
+    display: grid; place-items: center; flex-shrink: 0;
+  }
+  .w-title { font-size: 11.5px; font-weight: 680; white-space: nowrap; }
+  .w-pct { margin-left: auto; font-size: 9.5px; font-weight: 700; padding: 1.5px 5.5px; border-radius: 99px; }
+  .w-sub { font-size: 9px; color: var(--text-3); margin-top: 2px; }
+  .w-num-row { display: flex; align-items: baseline; gap: 2.5px; }
+  .w-num { font-size: 22px; font-weight: 780; letter-spacing: -0.02em; line-height: 1.05; }
+  .w-unit { font-size: 10.5px; font-weight: 650; color: var(--text-2); }
+  .w-total { font-size: 9.5px; color: var(--text-3); margin-top: 1px; }
+  .w-daily-pill {
+    margin-top: 4px; display: inline-flex; align-items: center; gap: 4px;
+    padding: 2px 6.5px; border-radius: 6px;
+    background: var(--accent-soft); color: var(--accent);
+    font-size: 9.2px; font-weight: 680; width: fit-content;
+  }
+  .w-bar-wrap { display: flex; flex-direction: column; gap: 5px; }
+  .w-bar { height: 5.5px; border-radius: 99px; background: var(--track); overflow: hidden; }
+  .w-bar-fill { height: 100%; border-radius: 99px; }
+  .w-foot { display: flex; justify-content: space-between; font-size: 8.8px; color: var(--text-3); }
+  .w-foot b { color: var(--text-2); font-weight: 650; }
+  .w-div { width: 1px; background: var(--border); margin: 2px 0; flex-shrink: 0; }
+  .w-right { flex: 1; display: flex; flex-direction: column; justify-content: space-between; min-width: 0; }
+  .w-user { display: flex; align-items: center; gap: 5px; }
+  .w-ava {
+    width: 17px; height: 17px; border-radius: 50%;
+    background: var(--accent-soft); color: var(--accent);
+    font-size: 9px; font-weight: 750; display: grid; place-items: center;
+  }
+  .w-uname { font-size: 11px; font-weight: 680; }
+  .w-utag { margin-left: auto; font-size: 8.8px; color: var(--text-3); }
+  .w-today { font-size: 16px; font-weight: 760; line-height: 1.1; }
+  .w-today span { font-size: 9px; color: var(--text-3); font-weight: 500; margin-left: 3px; }
+  .w-devs {
+    background: var(--surface-2); border-radius: 8px; padding: 5px 7px;
+    display: flex; flex-direction: column; gap: 3.5px;
+  }
+  .w-dev { display: flex; align-items: center; justify-content: space-between; font-size: 9.2px; }
+  .w-dname { display: flex; align-items: center; gap: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 82px; }
+  .w-dot { width: 4.5px; height: 4.5px; border-radius: 50%; background: var(--online); flex-shrink: 0; }
+  .w-dval { color: var(--text-2); font-weight: 600; }
+
+  .checklist { display: flex; flex-direction: column; gap: 7px; font-size: 11.8px; color: var(--text-2); }
+  .chk {
+    padding: 8px 11px; border-radius: 11px;
+    background: var(--surface-2); border: 1px solid var(--border);
+    display: flex; gap: 8px; align-items: flex-start; line-height: 1.45;
+  }
+  .chk b { color: var(--text); }
+  .chk-ico { color: var(--accent); font-weight: 800; flex-shrink: 0; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- 顶部演示控制台 -->
+  <header class="demo-bar">
+    <div>
+      <span class="demo-title">iOS 流量概览 V2 · 定版前交互确认稿</span>
+      <span class="demo-sub">可点击用户行 / 在线设备 / 柱子 / 到期卡片体验联动</span>
+    </div>
+    <div class="controls">
+      <div class="seg" id="themeSeg">
+        <button data-theme="dark" class="active">深色</button>
+        <button data-theme="light">浅色</button>
+      </div>
+      <div class="seg" id="monthSeg">
+        <button data-month="current" class="active">当月实时</button>
+        <button data-month="history">历史月份</button>
+      </div>
+      <div class="seg" id="stateSeg">
+        <button data-state="normal" class="active">首日 1.9%</button>
+        <button data-state="high">偏高 84%</button>
+        <button data-state="warn">预警 96.5%</button>
+      </div>
+      <div class="seg" id="retireSeg">
+        <button data-retire="show" class="active">显示到期节点</button>
+        <button data-retire="hide">隐藏</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="grid">
+
+    <!-- 左：iPhone 竖屏交互预览 -->
+    <section class="phone" aria-label="iPhone 流量概览预览">
+      <div class="screen">
+        <div class="statusbar">
+          <span class="tabular">19:48</span>
+          <div class="island"></div>
+          <div class="sb-right"><span>5G</span><span>89%</span></div>
+        </div>
+
+        <div class="nav" id="phoneNav"></div>
+        <div class="scroll" id="phoneScroll"></div>
+
+        <!-- 到期池详情弹窗 -->
+        <div class="sheet-backdrop" id="sheetBackdrop" onclick="closeSheet(event)">
+          <div class="sheet" id="sheetBody" onclick="event.stopPropagation()"></div>
+        </div>
+
+        <nav class="tabbar">
+          <button class="tab active" id="tabTraffic" onclick="switchTab('traffic')">
+            <svg viewBox="0 0 24 24" fill="currentColor"><rect x="3" y="10" width="4" height="10" rx="1.2"/><rect x="10" y="5" width="4" height="15" rx="1.2"/><rect x="17" y="13" width="4" height="7" rx="1.2"/></svg>
+            <span>流量</span>
+          </button>
+          <button class="tab" id="tabDevices" onclick="switchTab('devices')">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="14" height="10" rx="2"/><path d="M2 18h16"/><rect x="18" y="9" width="4" height="9" rx="1"/></svg>
+            <span>设备</span>
+          </button>
+          <button class="tab" onclick="alertHint()">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+            <span>管理</span>
+          </button>
+          <button class="tab" onclick="alertHint()">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+            <span>设置</span>
+          </button>
+        </nav>
+      </div>
+    </section>
+
+    <!-- 右：中号小组件（样式 A 定版） + 确认要点 -->
+    <aside class="side">
+      <div class="panel">
+        <h2>
+          中号小组件（样式 A · 已确认）
+          <span class="badge" style="background:var(--accent-soft);color:var(--accent);">338 × 158 pt</span>
+        </h2>
+        <p>左侧 <code>/ 2048 GB</code> 下方已固定加入青色细胶囊 <b>「剩余日均 XX.X G/天」</b>；切换顶部「深色/浅色」与「首日/偏高/预警」会同步预览变化。</p>
+        <div class="widget-stage">
+          <div class="widget-md" id="widgetBox"></div>
+          <span class="widget-label">节点流量统计</span>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h2>本次 HTML 已落实的全部优化点</h2>
+        <div class="checklist">
+          <div class="chk"><span class="chk-ico">✓</span><div><b>修复首日「日均消耗」失真</b>：切到「首日 1.9%」时，第 3 格显示 <b>今日 8.66 G（首日采集口径）</b>，不再拿 39.00 G 含基线总量硬除 1 天。</div></div>
+          <div class="chk"><span class="chk-ico">✓</span><div><b>官方池 vs 设备归因透明提示</b>：用户排行底部自动计算差值并提示 <b>「与官方总额差 24.47 G 为基线或未归因流量」</b>。</div></div>
+          <div class="chk"><span class="chk-ico">✓</span><div><b>跨 Tab 一键联动（可试着点一下！）</b>：点击任意<b>用户排行行</b>或<b>在线设备胶囊</b>，会直接切到「设备」Tab 并自动筛选该用户 / 在线排序。</div></div>
+          <div class="chk"><span class="chk-ico">✓</span><div><b>历史月份自适应</b>：点击顶部「历史月份」，自动隐藏今日已用、剩余日均可用、重置倒计时与在线条，切为当月归档视角。</div></div>
+          <div class="chk"><span class="chk-ico">✓</span><div><b>柱状图点选 + 到期卡片详情弹窗</b>：点任意柱子看精确详情气泡；点「临时节点 / Vultr」卡片弹出余额、待扣费与重置说明。</div></div>
+        </div>
+      </div>
+    </aside>
+
+  </main>
+</div>
+
+<script>
+  const state = {
+    theme: "dark",
+    monthMode: "current",
+    mode: "normal",
+    showRetiring: true,
+    chartPool: "main",
+    selectedBarIdx: 0,
+    activeTab: "traffic",
+    deviceFilterOwner: "ALL",
+    deviceFilterStatus: "all",
+    deviceFilterType: "all",
+    deviceSearch: "",
+    deviceSortOnline: false
+  };
+
+  const DATA = {
+    normal: { used: 39.00, collected: 14.53, total: 2048, today: 8.66, days: 30, elapsed: 1, reset: "1月28日" },
+    high:   { used: 1720.32, collected: 1695.0, total: 2048, today: 54.20, days: 6, elapsed: 24, reset: "1月28日" },
+    warn:   { used: 1976.32, collected: 1950.0, total: 2048, today: 82.40, days: 2, elapsed: 28, reset: "1月28日" }
+  };
+
+  const USERS = [
+    { name: "xiaowang", devs: 8, online: 3, month: 10.02, today: 4.35 },
+    { name: "ZJQ",      devs: 3, online: 1, month: 4.32,  today: 4.16 },
+    { name: "RMQ",      devs: 3, online: 1, month: 0.16,  today: 0.15 },
+    { name: "YZZ",      devs: 1, online: 0, month: 0.03,  today: 0.00 }
+  ];
+
+  const ALL_DEVICES = [
+    { id: "dev-1", name: "iPhone 18 Pro", owner: "xiaowang", online: true,  lastSeen: "刚刚活跃",   month: 6.04, today: 2.53 },
+    { id: "dev-2", name: "小站台式机",     owner: "ZJQ",      online: true,  lastSeen: "1 分钟前",   month: 4.18, today: 4.16 },
+    { id: "dev-3", name: "Mac-M6",        owner: "xiaowang", online: true,  lastSeen: "刚刚活跃",   month: 2.90, today: 1.20 },
+    { id: "dev-4", name: "小米 15 Ultra", owner: "RMQ",      online: true,  lastSeen: "2 分钟前",   month: 1.15, today: 0.48 },
+    { id: "dev-5", name: "Mac-M4",        owner: "xiaowang", online: true,  lastSeen: "刚刚活跃",   month: 0.45, today: 0.26 },
+    { id: "dev-6", name: "王皓的笔记本",   owner: "RMQ",      online: false, lastSeen: "3 小时前",   month: 0.36, today: 0.15 },
+    { id: "dev-7", name: "YZZ 办公本",    owner: "YZZ",      online: false, lastSeen: "昨天 21:14", month: 0.03, today: 0.00 }
+  ];
+
+  // 本地覆盖映射（Key 为 device_id，改名不丢类型；无后端改动）
+  const typeOverrides = {};
+
+  function inferDeviceType(name) {
+    const s = (name || "").toLowerCase();
+    if (/iphone|ios|苹果/.test(s)) return "iphone";
+    if (/android|安卓|小米|xiaomi|redmi|huawei|华为|荣耀|honor|oppo|vivo|oneplus|一加|pixel|samsung|三星/.test(s)) return "android";
+    if (/mac|macbook|imac|macmini|\bm[1-6]\b/.test(s)) return "mac";
+    if (/win|windows|pc|台式|笔记本|笔电|desktop|laptop|thinkpad|办公本/.test(s)) return "windows";
+    return "other";
+  }
+
+  function effectiveType(d) {
+    return typeOverrides[d.id] || inferDeviceType(d.name);
+  }
+
+  const DEVICE_TYPE_META = {
+    iphone:  { label: "苹果手机", color: "#38bdf8", svg: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2" width="12" height="20" rx="3"/><line x1="10" y1="5.2" x2="14" y2="5.2"/></svg>` },
+    android: { label: "安卓手机", color: "#22c55e", svg: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2" width="12" height="20" rx="2.5"/><circle cx="12" cy="18" r="0.8" fill="currentColor"/><line x1="10" y1="5" x2="14" y2="5"/></svg>` },
+    mac:     { label: "Mac 电脑", color: "#a78bfa", svg: `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M2 19h20"/></svg>` },
+    windows: { label: "Windows",  color: "#60a5fa", svg: `<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M3 5.5 10.5 4.4v6.9H3V5.5zm8.6-1.3L21 2.8v8.5h-9.4V4.2zM3 12.7h7.5v6.9L3 18.5v-5.8zm8.6 0H21v8.5l-9.4-1.4v-7.1z"/></svg>` },
+    other:   { label: "其他设备", color: "#94a3b8", svg: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="3"/><circle cx="12" cy="12" r="2.5"/></svg>` }
+  };
+
+  function deviceIconBadge(type, online, large) {
+    const meta = DEVICE_TYPE_META[type] || DEVICE_TYPE_META.other;
+    return `<div class="dev-ico-box ${type} ${large ? "lg" : ""}" title="${meta.label}">
+      ${meta.svg}
+      <i class="dev-ico-dot" style="background:${online ? "var(--online)" : "var(--text-3)"};"></i>
+    </div>`;
+  }
+
+  const POOL_DEVICES = {
+    main: [
+      { n: "18 Pro", full: "iPhone 18 Pro", owner: "xiaowang", v: 6.04, t: 2.53 },
+      { n: "小站台式", full: "小站台式机", owner: "ZJQ", v: 4.18, t: 4.16 },
+      { n: "Mac-M6", full: "Mac-M6", owner: "xiaowang", v: 2.90, t: 1.20 },
+      { n: "Mac-M4", full: "Mac-M4", owner: "xiaowang", v: 0.45, t: 0.26 },
+      { n: "王皓笔电", full: "王皓的笔记本", owner: "RMQ", v: 0.36, t: 0.15 }
+    ],
+    night: [
+      { n: "小站台式", full: "小站台式机", owner: "ZJQ", v: 18.2, t: 3.10 },
+      { n: "Mac-M6", full: "Mac-M6", owner: "xiaowang", v: 9.4, t: 1.80 },
+      { n: "18 Pro", full: "iPhone 18 Pro", owner: "xiaowang", v: 4.1, t: 0.55 },
+      { n: "RMQ手机", full: "RMQ 手机", owner: "RMQ", v: 2.2, t: 0.22 },
+      { n: "客厅TV", full: "客厅 Apple TV", owner: "xiaowang", v: 1.5, t: 0.00 }
+    ],
+    vultr: [
+      { n: "Mac-M6", full: "Mac-M6", owner: "xiaowang", v: 12.6, t: 1.12 },
+      { n: "18 Pro", full: "iPhone 18 Pro", owner: "xiaowang", v: 7.3, t: 0.64 },
+      { n: "ZJQ电脑", full: "ZJQ 电脑", owner: "ZJQ", v: 3.1, t: 0.30 },
+      { n: "Mac-M4", full: "Mac-M4", owner: "xiaowang", v: 1.2, t: 0.08 },
+      { n: "小站台式", full: "小站台式机", owner: "ZJQ", v: 0.8, t: 0.00 }
+    ]
+  };
+
+  function statusFor(pct) {
+    if (pct >= 95) return { col: "var(--danger)", soft: "var(--danger-soft)", grad: "linear-gradient(90deg,#f97316,#ef4444)", msg: "接近配额上限，注意控制消耗" };
+    if (pct >= 80) return { col: "var(--warn)", soft: "var(--warn-soft)", grad: "linear-gradient(90deg,#fbbf24,#f59e0b)", msg: "用量偏高，建议留意剩余额度" };
+    return { col: "var(--online)", soft: "var(--online-soft)", grad: "linear-gradient(90deg,var(--accent),#38bdf8)", msg: "充裕，远低于安全线 (68.3 G/天)" };
+  }
+
+  function render() {
+    document.documentElement.setAttribute("data-theme", state.theme);
+    const isHist = state.monthMode === "history";
+    const m = DATA[state.mode];
+    const pct = (m.used / m.total) * 100;
+    const remainPct = Math.max(0, 100 - pct);
+    const remainGB = Math.max(0, m.total - m.used);
+    const remDaily = remainGB / Math.max(1, m.days);
+    const s = statusFor(pct);
+    const R = 31.5, C = 2 * Math.PI * R, offset = C * (1 - remainPct / 100);
+
+    document.getElementById("tabTraffic").classList.toggle("active", state.activeTab === "traffic");
+    document.getElementById("tabDevices").classList.toggle("active", state.activeTab === "devices");
+
+    if (state.activeTab === "devices") {
+      renderDevicesTab();
+    } else {
+      renderTrafficTab(isHist, m, pct, remainPct, remainGB, remDaily, s, R, C, offset);
+    }
+
+    // 右侧定版中号小组件（样式 A）
+    document.getElementById("widgetBox").innerHTML = `
+      <div class="w-left">
+        <div>
+          <div class="w-head">
+            <div class="w-ico">
+              <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+            </div>
+            <span class="w-title">日本主力</span>
+            <span class="w-pct tabular" style="background:${s.soft};color:${s.col};">${pct.toFixed(1)}%</span>
+          </div>
+          <div class="w-sub">本月流量池</div>
+        </div>
+        <div>
+          <div class="w-num-row tabular"><span class="w-num">${m.used.toFixed(2)}</span><span class="w-unit">GB</span></div>
+          <div class="w-total">/ ${m.total} GB</div>
+          <div class="w-daily-pill tabular">剩余日均 ${remDaily.toFixed(1)} G/天</div>
+        </div>
+        <div class="w-bar-wrap">
+          <div class="w-bar"><div class="w-bar-fill" style="width:${Math.max(pct, 2.5)}%;background:${s.grad};"></div></div>
+          <div class="w-foot tabular"><span>剩 ${remainGB.toFixed(1)}G</span><b>${m.days}天重置</b></div>
+        </div>
+      </div>
+      <div class="w-div"></div>
+      <div class="w-right">
+        <div class="w-user">
+          <div class="w-ava">X</div><span class="w-uname">xiaowang</span><span class="w-utag tabular">19:48</span>
+        </div>
+        <div class="w-today tabular">${m.today.toFixed(2)}<span>G 今日主力</span></div>
+        <div class="w-devs tabular">
+          <div class="w-dev"><span class="w-dname"><i class="w-dot"></i>iPhone 18 Pro</span><span class="w-dval">2.53G</span></div>
+          <div class="w-dev"><span class="w-dname"><i class="w-dot"></i>Mac-M6</span><span class="w-dval">1.20G</span></div>
+        </div>
+        <div class="w-foot tabular"><span style="display:inline-flex;align-items:center;gap:4px;"><i class="w-dot"></i>在线 3 / 8 台</span><b>日本主力</b></div>
+      </div>
+    `;
+  }
+
+  function renderTrafficTab(isHist, m, pct, remainPct, remainGB, remDaily, s, R, C, offset) {
+    document.getElementById("phoneNav").innerHTML = `
+      <div class="nav-left">
+        <h1>流量概览</h1>
+        ${isHist
+          ? `<span class="live-pill" style="background:var(--warn-soft);color:var(--warn);">历史归档</span>`
+          : `<span class="live-pill" style="background:var(--online-soft);color:var(--online);"><i class="pulse"></i>实时</span>`}
+      </div>
+      <button class="icon-btn" title="刷新" onclick="pulseRefresh(this)">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
+      </button>
+    `;
+
+    // 修复首日日均失真逻辑
+    const tile3 = isHist
+      ? { k: "采集口径", v: `${m.collected.toFixed(2)} G`, n: "当月设备上报" }
+      : (m.elapsed <= 1
+          ? { k: "周期日均", v: `今日 ${m.today.toFixed(2)} G`, n: "首日采集口径（防失真）" }
+          : { k: "周期日均", v: `${(m.collected / m.elapsed).toFixed(2)} G/天`, n: `已过 ${m.elapsed} 天 · 安全线 68.3G` });
+
+    const metricsHtml = isHist
+      ? `<div class="metrics-grid tabular">
+           <div class="metric-box"><span class="metric-k">当月已用</span><span class="metric-v">${m.used.toFixed(2)} G</span><span class="metric-note">官方归档总额</span></div>
+           <div class="metric-box"><span class="metric-k">当月剩余</span><span class="metric-v">${remainGB.toFixed(2)} G</span><span class="metric-note">不结转至下月</span></div>
+         </div>`
+      : `<div class="metrics-grid tabular">
+           <div class="metric-box"><span class="metric-k">今日已用</span><span class="metric-v" style="color:var(--accent)">${m.today.toFixed(2)} G</span><span class="metric-note">实时累计</span></div>
+           <div class="metric-box"><span class="metric-k">剩余可用</span><span class="metric-v">${remainGB.toFixed(2)} G</span><span class="metric-note">本月剩余额度</span></div>
+           <div class="metric-box"><span class="metric-k">${tile3.k}</span><span class="metric-v">${tile3.v}</span><span class="metric-note">${tile3.n}</span></div>
+           <div class="metric-box" style="border-color:var(--accent-soft);"><span class="metric-k">剩余日均可用</span><span class="metric-v" style="color:${s.col}">${remDaily.toFixed(1)} G/天</span><span class="metric-note">剩 ${m.days} 天均分</span></div>
+         </div>`;
+
+    const retireHtml = state.showRetiring ? `
+      <div class="section-row">
+        <span>即将到期 · 不再续订</span>
+        <span class="badge" style="background:var(--muted-tag-bg);color:var(--muted-tag-fg);">点卡片看详情</span>
+      </div>
+      <div class="retire-grid tabular">
+        <button class="retire-card" onclick="openSheet('night')">
+          <div class="rc-top"><span class="rc-name">临时节点 666</span><span class="badge" style="background:var(--muted-tag-bg);color:var(--muted-tag-fg);">4.2%</span></div>
+          <div class="rc-num">43.10 <span style="font-size:10px;color:var(--text-3);font-weight:500;">G / 1024</span></div>
+          <div class="mini-track"><div class="mini-fill" style="width:4.2%;background:#38bdf8;"></div></div>
+          <div class="rc-sub"><span>26日重置</span><span>详情 ›</span></div>
+        </button>
+        <button class="retire-card" onclick="openSheet('vultr')">
+          <div class="rc-top"><span class="rc-name">店内 Vultr</span><span class="badge" style="background:var(--muted-tag-bg);color:var(--muted-tag-fg);">1.8%</span></div>
+          <div class="rc-num">36.85 <span style="font-size:10px;color:var(--text-3);font-weight:500;">G / 2048</span></div>
+          <div class="mini-track"><div class="mini-fill" style="width:1.8%;background:#a78bfa;"></div></div>
+          <div class="rc-sub"><span>余额 $12.40</span><span>详情 ›</span></div>
+        </button>
+      </div>
+    ` : "";
+
+    const sumDevices = USERS.reduce((a, b) => a + b.month, 0);
+    const gap = m.used - sumDevices;
+    const maxU = Math.max(...USERS.map(u => u.month), 1);
+    const userHtml = USERS.map(u => `
+      <div class="u-row" onclick="jumpToOwner('${u.name}')">
+        <div class="u-meta">
+          <div><span class="u-name">${u.name}</span><span class="u-info">${u.devs}台${isHist ? "" : ` · ${u.online}在线`}</span></div>
+          <div class="u-right tabular">
+            <span class="u-val">${u.month.toFixed(2)} G</span>
+            ${isHist ? "" : `<span class="u-today">今 ${u.today.toFixed(2)}</span>`}
+            <span class="chev">›</span>
+          </div>
+        </div>
+        <div class="mini-track"><div class="mini-fill" style="width:${Math.max(u.month / maxU * 100, 1.5)}%"></div></div>
+      </div>
+    `).join("");
+
+    if (!state.showRetiring && state.chartPool !== "main") state.chartPool = "main";
+    const devs = POOL_DEVICES[state.chartPool];
+    const maxD = Math.max(...devs.map(d => d.v), 1);
+    const sel = devs[state.selectedBarIdx] || devs[0];
+    const poolPills = state.showRetiring ? `
+      <div class="pool-pills">
+        <button class="pool-pill ${state.chartPool==="main"?"active":""}" onclick="setChartPool('main')">主力</button>
+        <button class="pool-pill ${state.chartPool==="night"?"active":""}" onclick="setChartPool('night')">临时</button>
+        <button class="pool-pill ${state.chartPool==="vultr"?"active":""}" onclick="setChartPool('vultr')">Vultr</button>
+      </div>
+    ` : `<span class="badge" style="background:var(--accent-soft);color:var(--accent);">日本主力</span>`;
+
+    const chartHtml = devs.map((d, i) => `
+      <div class="col ${i === state.selectedBarIdx ? "selected" : ""}" onclick="selectBar(${i})">
+        <span class="col-val tabular">${d.v.toFixed(d.v >= 10 ? 1 : 2)}G</span>
+        <div class="col-bar" style="height:${Math.max(8, (d.v / maxD) * 74)}px"></div>
+        <span class="col-lbl">${d.n}</span>
+      </div>
+    `).join("");
+
+    const onlineDevs = ALL_DEVICES.filter(d => d.online);
+    const onlineSection = isHist ? "" : `
+      <div class="online-head">
+        <span>当前在线 ${onlineDevs.length} / ${ALL_DEVICES.length} 台</span>
+        <button class="online-link" onclick="jumpToOnline()">查看全部 ›</button>
+      </div>
+      <div class="online-grid tabular">
+        ${onlineDevs.slice(0, 4).map(d => `
+          <button class="online-tile" onclick="jumpToOwner('${d.owner}')">
+            ${deviceIconBadge(effectiveType(d), true, false)}
+            <div class="ot-meta">
+              <span class="ot-name">${d.name}</span>
+              <span class="ot-sub"><span>${d.owner}</span><span class="ot-val">${d.today.toFixed(2)}G</span></span>
+            </div>
+          </button>
+        `).join("")}
+      </div>
+      <div class="type-legend">
+        <span class="tl-item"><i class="tl-dot" style="background:#38bdf8;"></i>苹果手机</span>
+        <span class="tl-item"><i class="tl-dot" style="background:#22c55e;"></i>安卓手机</span>
+        <span class="tl-item"><i class="tl-dot" style="background:#a78bfa;"></i>Mac</span>
+        <span class="tl-item"><i class="tl-dot" style="background:#60a5fa;"></i>Windows</span>
+      </div>
+    `;
+
+    document.getElementById("phoneScroll").innerHTML = `
+      <div class="toolbar">
+        <button class="month-chip tabular" onclick="toggleMonth()">
+          ${isHist ? "2026 年 11 月（历史）▾" : "2026 年 12 月（当月）▾"}
+        </button>
+        <span class="sync-hint tabular">
+          <i class="dot-on" style="width:5px;height:5px;background:${isHist ? "var(--text-3)" : "var(--online)"};"></i>
+          ${isHist ? "归档数据" : "5分钟内更新 · 19:48"}
+        </span>
+      </div>
+
+      <article class="card hero">
+        <div class="hero-top">
+          <div>
+            <div class="hero-title">日本主力 666 <span class="badge" style="background:var(--accent-soft);color:var(--accent);">长期主力</span></div>
+            <div class="hero-sub">官方用量 · 三池独立统计，互不相加</div>
+          </div>
+          <span class="badge tabular" style="background:${s.soft};color:${s.col};">已用 ${pct.toFixed(1)}%</span>
+        </div>
+
+        <div class="hero-mid">
+          <div>
+            <div class="hero-num-row tabular">
+              <span class="hero-num">${m.used.toFixed(2)}</span><span class="hero-unit">GB</span><span class="hero-total">/ ${m.total} GB</span>
+            </div>
+            <div class="hero-health">${isHist ? "历史月份总结，仅供回溯查看" : `额度评估：<b style="color:${s.col}">${s.msg}</b>`}</div>
+          </div>
+          <div class="ring-wrap">
+            <svg viewBox="0 0 76 76">
+              <circle class="ring-bg" cx="38" cy="38" r="${R}"/>
+              <circle class="ring-fg" cx="38" cy="38" r="${R}" stroke="${s.col}" stroke-dasharray="${C.toFixed(1)}" stroke-dashoffset="${offset.toFixed(1)}"/>
+            </svg>
+            <div class="ring-center tabular">
+              <span class="ring-pct" style="color:${s.col}">${remainPct.toFixed(1)}%</span>
+              <span class="ring-lbl">剩余可用</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="bar-track"><div class="bar-fill" style="width:${Math.max(pct, 2)}%;background:${s.grad};"></div></div>
+        ${metricsHtml}
+        <div class="hero-foot tabular">
+          <span>${isHist ? "历史月份（每月 28 日重置）" : `每月 28 日重置（${m.reset}）· 剩 ${m.days} 天`}</span>
+          <button class="calibrate-btn" onclick="openSheet('main')">校准</button>
+        </div>
+      </article>
+
+      ${retireHtml}
+
+      <article class="card">
+        <div class="card-head">
+          <div>
+            <div class="card-h">用户本月用量（日本主力）</div>
+            <div class="card-sub">按设备上报聚合 · 点击用户直达筛选</div>
+          </div>
+          <span class="badge" style="background:var(--accent-soft);color:var(--accent);">4 位用户</span>
+        </div>
+        <div class="user-list">${userHtml}</div>
+        ${gap > 1 && state.mode === "normal"
+          ? `<div class="gap-note tabular">说明：设备上报合计 <b>${sumDevices.toFixed(2)} G</b>，与官方总额差 <b>${gap.toFixed(2)} G</b> 为基线或未归因流量。</div>`
+          : ""}
+      </article>
+
+      <article class="card">
+        <div class="card-head">
+          <div>
+            <div class="card-h">设备本月分布 (Top 5)</div>
+            <div class="card-sub">点柱子查看详情 · 绝不将三池相加</div>
+          </div>
+          ${poolPills}
+        </div>
+        <div class="chart-tip tabular">
+          <span><b>${sel.full}</b> · ${sel.owner}</span>
+          <span>本月 <b style="color:var(--accent)">${sel.v.toFixed(2)} G</b>${isHist ? "" : ` / 今日 ${sel.t.toFixed(2)} G`}</span>
+        </div>
+        <div class="chart">${chartHtml}</div>
+      </article>
+
+      ${onlineSection}
+
+      <div class="footnote tabular">数据更新于 19:48 · 三池独立统计，互不相加</div>
+    `;
+  }
+
+  function renderDevicesTab() {
+    document.getElementById("phoneNav").innerHTML = `
+      <div class="nav-left">
+        <h1>设备管理</h1>
+        <span class="live-pill" style="background:var(--accent-soft);color:var(--accent);">${ALL_DEVICES.length} 台</span>
+      </div>
+      <button class="icon-btn" title="返回概览" onclick="switchTab('traffic')" style="font-size:11px;font-weight:700;width:auto;padding:0 10px;border-radius:99px;">← 概览</button>
+    `;
+
+    const q = state.deviceSearch.trim().toLowerCase();
+    let list = ALL_DEVICES.filter(d => {
+      if (state.deviceFilterOwner !== "ALL" && d.owner !== state.deviceFilterOwner) return false;
+      if (q && !d.name.toLowerCase().includes(q) && !d.owner.toLowerCase().includes(q)) return false;
+      return true;
+    });
+    if (state.deviceSortOnline) list = [...list].sort((a, b) => (b.online - a.online) || (b.today - a.today));
+    else list = [...list].sort((a, b) => b.month - a.month);
+
+    const onlineCount = ALL_DEVICES.filter(d => d.online).length;
+    const totalMonth = ALL_DEVICES.reduce((a, b) => a + b.month, 0);
+    const totalToday = ALL_DEVICES.reduce((a, b) => a + b.today, 0);
+    const owners = ["ALL", ...new Set(ALL_DEVICES.map(d => d.owner))];
+
+    const cards = list.map(d => {
+      const t = effectiveType(d);
+      const isManual = !!typeOverrides[d.id];
+      const meta = DEVICE_TYPE_META[t] || DEVICE_TYPE_META.other;
+      const pct = Math.max(4, Math.min(100, (d.month / 6.5) * 100));
+      return `
+        <div class="dev-card tabular">
+          <div class="dev-card-top">
+            <button class="dev-ico-btn" onclick="openTypePicker('${d.id}')" title="点击修改设备类型">
+              ${deviceIconBadge(t, d.online, true)}
+            </button>
+            <div class="dev-card-l">
+              <div class="dev-card-name">
+                <span>${d.name}</span>
+                <span class="dev-type-tag">${meta.label}${isManual ? " · 手动" : ""}</span>
+              </div>
+              <div class="dev-card-meta">${d.owner} · ${d.online ? "在线 · " : ""}${d.lastSeen}</div>
+            </div>
+            <div class="dev-card-r">
+              <div class="dev-card-num">${d.month.toFixed(2)} G</div>
+              <div class="dev-card-today">今日 ${d.today.toFixed(2)} G</div>
+            </div>
+          </div>
+          <div class="mini-track"><div class="mini-fill" style="width:${pct}%;background:${meta.color};"></div></div>
+          <div class="dev-card-actions">
+            <button class="dev-act" onclick="demoAction('已复制订阅链接：${d.name}')">复制订阅</button>
+            <button class="dev-act" onclick="demoAction('已打开 Clash YAML：${d.name}')">YAML</button>
+            <button class="dev-act" onclick="openRenameSheet('${d.id}')">改名</button>
+            <button class="dev-act" onclick="demoAction('重置订阅确认：${d.name}')">重置</button>
+          </div>
+        </div>
+      `;
+    }).join("");
+
+    document.getElementById("phoneScroll").innerHTML = `
+      <div class="kpi-strip tabular">
+        <div class="kpi-box"><span class="kpi-v">${ALL_DEVICES.length}</span><span class="kpi-k">总设备</span></div>
+        <div class="kpi-box"><span class="kpi-v" style="color:var(--online)">${onlineCount}</span><span class="kpi-k">当前在线</span></div>
+        <div class="kpi-box"><span class="kpi-v" style="color:var(--accent)">${totalMonth.toFixed(1)}G</span><span class="kpi-k">本月主力</span></div>
+        <div class="kpi-box"><span class="kpi-v">${totalToday.toFixed(1)}G</span><span class="kpi-k">今日主力</span></div>
+      </div>
+
+      <label class="search-box">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        <input type="text" placeholder="搜索设备名或归属用户…" value="${state.deviceSearch}" oninput="setDeviceSearch(this.value)" />
+      </label>
+
+      <div class="filter-bar">
+        ${owners.map(o => `
+          <button class="filter-pill ${state.deviceFilterOwner === o ? "active" : ""}" onclick="setOwnerFilter('${o}')">
+            ${o === "ALL" ? "全部用户" : o}
+          </button>
+        `).join("")}
+      </div>
+
+      <div class="dev-hint">
+        <span>提示：轻点设备图标或「改名」即可修改类型</span>
+        <button class="online-link" onclick="toggleOnlineSort()">
+          ${state.deviceSortOnline ? "在线优先 ▾" : "本月排序 ▾"}
+        </button>
+      </div>
+
+      ${cards || `<div class="footnote" style="padding:28px 0;">未找到匹配的设备</div>`}
+    `;
+  }
+
+  function setOwnerFilter(o) { state.deviceFilterOwner = o; renderDevicesTab(); }
+  function setDeviceSearch(v) { state.deviceSearch = v; renderDevicesTab(); }
+
+  function openTypePicker(id) {
+    const d = ALL_DEVICES.find(x => x.id === id);
+    if (!d) return;
+    const autoT = inferDeviceType(d.name);
+    const curManual = typeOverrides[id] || null;
+    const types = ["iphone", "android", "mac", "windows"];
+    document.getElementById("sheetBody").innerHTML = `
+      <div class="grabber"></div>
+      <div style="font-size:15px;font-weight:720;text-align:center;">设置设备类型 · ${d.name}</div>
+      <div style="font-size:11px;color:var(--text-3);text-align:center;">绑定 <code>${d.id}</code>（改名不丢类型），保存后同步更新「流量概览」</div>
+      <div class="type-picker-grid">
+        ${types.map(k => {
+          const m = DEVICE_TYPE_META[k];
+          const active = curManual === k || (!curManual && autoT === k);
+          return `<button class="tp-btn ${active ? "active" : ""}" onclick="applyDeviceType('${id}','${k}')">
+            ${deviceIconBadge(k, true, false)}
+            <span>${m.label}</span>
+          </button>`;
+        }).join("")}
+      </div>
+      <button class="sheet-close" style="background:var(--subtle);color:var(--text-2);" onclick="applyDeviceType('${id}', null)">
+        恢复自动识别（当前：${DEVICE_TYPE_META[autoT].label}）
+      </button>
+    `;
+    document.getElementById("sheetBackdrop").classList.add("open");
+  }
+
+  function applyDeviceType(id, t) {
+    if (t) typeOverrides[id] = t;
+    else delete typeOverrides[id];
+    closeSheet();
+    render();
+  }
+
+  function openRenameSheet(id) {
+    const d = ALL_DEVICES.find(x => x.id === id);
+    if (!d) return;
+    const cur = typeOverrides[id] || inferDeviceType(d.name);
+    const types = ["iphone", "android", "mac", "windows"];
+    document.getElementById("sheetBody").innerHTML = `
+      <div class="grabber"></div>
+      <div style="font-size:15px;font-weight:720;text-align:center;">重命名设备</div>
+      <input id="renameInput" class="sheet-input" value="${d.name}" placeholder="输入设备名称" />
+      <div style="font-size:11px;color:var(--text-3);">顺便指定设备类型（可选）：</div>
+      <div class="type-picker-grid">
+        ${types.map(k => {
+          const m = DEVICE_TYPE_META[k];
+          return `<button class="tp-btn ${cur === k ? "active" : ""}" onclick="document.querySelectorAll('#sheetBody .tp-btn').forEach(b=>b.classList.remove('active'));this.classList.add('active');this.dataset.sel='1';" data-type="${k}" data-sel="${cur === k ? "1" : "0"}">
+            ${deviceIconBadge(k, true, false)}
+            <span>${m.label}</span>
+          </button>`;
+        }).join("")}
+      </div>
+      <button class="sheet-close" onclick="saveRenameAndType('${id}')">保存</button>
+    `;
+    document.getElementById("sheetBackdrop").classList.add("open");
+  }
+
+  function saveRenameAndType(id) {
+    const d = ALL_DEVICES.find(x => x.id === id);
+    if (!d) return;
+    const newName = (document.getElementById("renameInput").value || "").trim();
+    if (newName) d.name = newName;
+    const picked = document.querySelector('#sheetBody .tp-btn.active');
+    if (picked) typeOverrides[id] = picked.dataset.type;
+    closeSheet();
+    render();
+  }
+  function demoAction(msg) {
+    document.getElementById("sheetBody").innerHTML = `
+      <div class="grabber"></div>
+      <div style="font-size:14px;font-weight:720;text-align:center;">操作演示</div>
+      <div class="sheet-row"><span>触发动作</span><b>${msg}</b></div>
+      <button class="sheet-close" onclick="closeSheet()">好的</button>
+    `;
+    document.getElementById("sheetBackdrop").classList.add("open");
+  }
+
+  function jumpToOwner(owner) {
+    state.deviceFilterOwner = owner;
+    state.deviceSortOnline = false;
+    state.activeTab = "devices";
+    render();
+  }
+  function jumpToOnline() {
+    state.deviceFilterOwner = "ALL";
+    state.deviceSortOnline = true;
+    state.activeTab = "devices";
+    render();
+  }
+  function switchTab(t) { state.activeTab = t; render(); }
+  function clearOwnerFilter() { state.deviceFilterOwner = "ALL"; render(); }
+  function toggleOnlineSort() { state.deviceSortOnline = !state.deviceSortOnline; render(); }
+  function setChartPool(p) { state.chartPool = p; state.selectedBarIdx = 0; render(); }
+  function selectBar(i) { state.selectedBarIdx = i; render(); }
+  function toggleMonth() {
+    state.monthMode = state.monthMode === "current" ? "history" : "current";
+    document.querySelectorAll("#monthSeg button").forEach(b => b.classList.toggle("active", b.dataset.month === state.monthMode));
+    render();
+  }
+  function alertHint() { alert("预览稿仅演示「流量概览 ↔ 设备管理」跨 Tab 联动。"); }
+
+  function openSheet(poolKey) {
+    const info = {
+      main:  { title: "日本主力 666 · 校准与来源", rows: [["数据来源", "官方 API 同步"], ["基线 / 差值", "24.47 G"], ["重置规则", "每月 28 日清零"]] },
+      night: { title: "临时节点 666 · 到期不续订", rows: [["当前已用", "43.10 G / 1024 G"], ["今日增量", "5.67 G"], ["重置日期", "每月 26 日"], ["续订状态", "到期停用"]] },
+      vultr: { title: "店内 Vultr · 到期不续订", rows: [["当前已用", "36.85 G / 2048 G"], ["账户余额", "$12.40"], ["待扣费用", "$3.15"], ["续订状态", "到期停用"]] }
+    }[poolKey];
+    document.getElementById("sheetBody").innerHTML = `
+      <div class="grabber"></div>
+      <div style="font-size:15px;font-weight:720;text-align:center;">${info.title}</div>
+      ${info.rows.map(([k, v]) => `<div class="sheet-row tabular"><span>${k}</span><b>${v}</b></div>`).join("")}
+      <button class="sheet-close" onclick="closeSheet()">知道了</button>
+    `;
+    document.getElementById("sheetBackdrop").classList.add("open");
+  }
+  function closeSheet() { document.getElementById("sheetBackdrop").classList.remove("open"); }
+
+  function pulseRefresh(btn) {
+    btn.style.transition = "transform 480ms cubic-bezier(.22,.61,.36,1)";
+    btn.style.transform = "rotate(360deg)";
+    setTimeout(() => { btn.style.transition = "none"; btn.style.transform = "rotate(0deg)"; }, 500);
+  }
+
+  document.querySelectorAll("#themeSeg button").forEach(b => b.onclick = () => {
+    document.querySelectorAll("#themeSeg button").forEach(x => x.classList.remove("active"));
+    b.classList.add("active"); state.theme = b.dataset.theme; render();
+  });
+  document.querySelectorAll("#monthSeg button").forEach(b => b.onclick = () => {
+    document.querySelectorAll("#monthSeg button").forEach(x => x.classList.remove("active"));
+    b.classList.add("active"); state.monthMode = b.dataset.month; render();
+  });
+  document.querySelectorAll("#stateSeg button").forEach(b => b.onclick = () => {
+    document.querySelectorAll("#stateSeg button").forEach(x => x.classList.remove("active"));
+    b.classList.add("active"); state.mode = b.dataset.state; render();
+  });
+  document.querySelectorAll("#retireSeg button").forEach(b => b.onclick = () => {
+    document.querySelectorAll("#retireSeg button").forEach(x => x.classList.remove("active"));
+    b.classList.add("active"); state.showRetiring = b.dataset.retire === "show"; render();
+  });
+
+  render();
+</script>
+</body>
+</html>

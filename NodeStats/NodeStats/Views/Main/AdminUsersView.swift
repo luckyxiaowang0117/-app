@@ -80,8 +80,11 @@ struct AdminUsersView: View {
                 CreateDeviceSheet(
                     usernames: adminVM.users.map(\.username),
                     defaultUsername: createDeviceTargetUser ?? (adminVM.users.first?.username ?? "")
-                ) { owner, name, withHome in
-                    let _ = try await adminVM.createDevice(username: owner, name: name, withHome: withHome)
+                ) { owner, name, withHome, chosenKind in
+                    let createdID = try await adminVM.createDevice(username: owner, name: name, withHome: withHome)
+                    if let chosenKind, let createdID, !createdID.isEmpty {
+                        appState.setDeviceKind(chosenKind, for: createdID)
+                    }
                     await statsVM.refresh()
                     appState.showToast("设备已创建", kind: .success)
                 }

@@ -75,10 +75,16 @@ struct SettingsView: View {
                             Text(interval.label).tag(interval)
                         }
                     }
+
+                    Toggle("显示到期不续订节点", isOn: Binding(
+                        get: { appState.showRetiringNodes },
+                        set: { appState.setShowRetiringNodes($0) }
+                    ))
+                    .tint(AppTheme.accent)
                 } header: {
-                    Text("自动刷新")
+                    Text("显示与同步")
                 } footer: {
-                    Text("主 App 前台定时拉取与桌面小组件后台更新共用此设定；小组件实际触发时刻可能受 iOS 系统调度略微延迟。")
+                    Text("主 App 前台与桌面小组件共用刷新间隔；关闭「显示到期不续订节点」后，概览页仅保留日本主力。")
                 }
 
                 // 桌面小组件配置

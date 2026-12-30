@@ -3,6 +3,7 @@ import SwiftUI
 
 struct MenuBarPopoverView: View {
     @EnvironmentObject private var appState: MacAppState
+    @ObservedObject var statsVM: MacStatsViewModel
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
@@ -23,20 +24,20 @@ struct MenuBarPopoverView: View {
                 Spacer()
                 if appState.route == .main {
                     Button {
-                        Task { await appState.statsVM.refresh() }
+                        Task { await statsVM.refresh() }
                     } label: {
                         Image(systemName: "arrow.clockwise")
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
-                    .disabled(appState.statsVM.isLoading)
+                    .disabled(statsVM.isLoading)
                 }
             }
             .padding(14)
 
             Divider().overlay(MacTheme.border)
 
-            if appState.route == .main, let stats = appState.statsVM.stats {
+            if appState.route == .main, let stats = statsVM.stats {
                 VStack(spacing: 9) {
                     ForEach(stats.orderedPools, id: \.key) { item in
                         compactPoolCard(item.pool, todayGB: stats.summaries?[item.key]?.todayGB)
@@ -65,7 +66,7 @@ struct MenuBarPopoverView: View {
 
                 Spacer()
 
-                if let summary = appState.statsVM.stats?.summary {
+                if let summary = statsVM.stats?.summary {
                     HStack(spacing: 4) {
                         Circle().fill(MacTheme.online).frame(width: 6, height: 6)
                         Text("在线 \(summary.onlineDevices)/\(summary.totalDevices)")

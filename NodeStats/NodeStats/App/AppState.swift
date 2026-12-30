@@ -29,6 +29,8 @@ final class AppState: ObservableObject {
     @Published var toast: ToastMessage?
     @Published var appearanceMode: AppearanceMode
     @Published var refreshInterval: WidgetRefreshInterval
+    @Published var showRetiringNodes: Bool
+    @Published var deviceTypeOverrides: [String: String]
 
     private var toastTask: Task<Void, Never>?
 
@@ -39,6 +41,8 @@ final class AppState: ObservableObject {
 
         var prefs = WidgetPreferencesStore.load()
         self.refreshInterval = WidgetRefreshInterval.sanitized(prefs.refreshIntervalMinutes)
+        self.showRetiringNodes = prefs.showRetiringNodes
+        self.deviceTypeOverrides = prefs.deviceTypeOverrides
         if prefs.appearanceMode != mode.rawValue {
             prefs.appearanceMode = mode.rawValue
             WidgetPreferencesStore.save(prefs)
@@ -77,6 +81,48 @@ final class AppState: ObservableObject {
         prefs.refreshIntervalMinutes = interval.rawValue
         WidgetPreferencesStore.save(prefs)
         WidgetCenter.shared.reloadAllTimelines()
+    }
+
+    func setShowRetiringNodes(_ show: Bool) {
+        showRetiringNodes = show
+        var prefs = WidgetPreferencesStore.load()
+        prefs.showRetiringNodes = show
+        WidgetPreferencesStore.save(prefs)
+    }
+
+    func effectiveDeviceKind(for device: DeviceItem) -> DeviceKind {
+        if let raw = deviceTypeOverrides[device.deviceID],
+           let kind = DeviceKind(rawValue: raw) {
+            return kind
+        }
+        return DeviceKind.infer(from: device.name)
+    }
+
+    func manualDeviceKind(for deviceID: String) -> DeviceKind? {
+        guard let raw = deviceTypeOverrides[deviceID] else { return nil }
+        return DeviceKind(rawValue: raw)
+    }
+
+    func setDeviceKind(_ kind: DeviceKind?, for deviceID: String) {
+        if let kind {
+            deviceTypeOverrides[deviceID] = kind.rawValue
+        } else {
+            deviceTypeOverrides.removeValue(forKey: deviceID)
+        }
+        var prefs = WidgetPreferencesStore.load()
+        prefs.deviceTypeOverrides = deviceTypeOverrides
+        WidgetPreferencesStore.save(prefs)
+    }
+
+    func pruneDeviceOverrides(validIDs: Set<String>) {
+        guard !validIDs.isEmpty else { return }
+        let filtered = deviceTypeOverrides.filter { validIDs.contains($0.key) }
+        if filtered.count != deviceTypeOverrides.count {
+            deviceTypeOverrides = filtered
+            var prefs = WidgetPreferencesStore.load()
+            prefs.deviceTypeOverrides = filtered
+            WidgetPreferencesStore.save(prefs)
+        }
     }
 
     func bootstrap() async {

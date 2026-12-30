@@ -17,12 +17,12 @@ struct NodeStatsMacApp: App {
         .defaultSize(width: 1180, height: 760)
 
         MenuBarExtra {
-            MenuBarPopoverView()
+            MenuBarPopoverView(statsVM: appState.statsVM)
                 .environmentObject(appState)
                 .tint(MacTheme.accent)
                 .onAppear { appState.applySystemAppearance() }
         } label: {
-            MenuBarStatusLabel()
+            MenuBarStatusLabel(statsVM: appState.statsVM)
                 .environmentObject(appState)
         }
         .menuBarExtraStyle(.window)
@@ -31,9 +31,10 @@ struct NodeStatsMacApp: App {
 
 struct MenuBarStatusLabel: View {
     @EnvironmentObject private var appState: MacAppState
+    @ObservedObject var statsVM: MacStatsViewModel
 
     private var mainPool: PoolInfo? {
-        appState.statsVM.stats?.mainPool
+        statsVM.stats?.mainPool
     }
 
     var body: some View {
@@ -52,7 +53,7 @@ struct MenuBarStatusLabel: View {
         case .dualLine:
             if let main = mainPool {
                 let remain = main.remainingPercentage
-                let today = appState.statsVM.stats?.summaries?["main"]?.todayGB ?? 0
+                let today = statsVM.stats?.summaries?["main"]?.todayGB ?? 0
                 let color = MacTheme.menuBarStatusColor(usedPercentage: main.usagePercentage)
                 Image(nsImage: makeDualLineImage(
                     top: String(format: "余 %.1f%%", remain),

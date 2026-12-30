@@ -661,6 +661,21 @@ private struct MediumSplitWidgetView: View {
                         .font(.system(size: 10))
                         .monospacedDigit()
                         .foregroundStyle(WTheme.textMuted(scheme))
+
+                    let remDaily = mainPool.remainingGB / Double(max(1, mainPool.daysLeft))
+                    Text(mainPool.daysLeft <= 0 ? "今日重置" : String(format: "剩余日均 %.1f G/天", remDaily))
+                        .font(.system(size: 9.2, weight: .semibold))
+                        .monospacedDigit()
+                        .foregroundStyle(WTheme.accent(scheme))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(
+                            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                .fill(WTheme.accentSoft(scheme))
+                        )
+                        .padding(.top, 3)
                 }
 
                 Spacer(minLength: 6)

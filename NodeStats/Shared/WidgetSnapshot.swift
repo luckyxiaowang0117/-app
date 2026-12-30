@@ -251,6 +251,67 @@ enum WidgetRefreshInterval: Int, CaseIterable, Identifiable, Codable {
     }
 }
 
+enum DeviceKind: String, CaseIterable, Identifiable, Codable {
+    case iphone
+    case android
+    case mac
+    case windows
+    case other
+
+    var id: String { rawValue }
+
+    static let selectableCases: [DeviceKind] = [.iphone, .android, .mac, .windows]
+
+    var label: String {
+        switch self {
+        case .iphone: return "苹果手机"
+        case .android: return "安卓手机"
+        case .mac: return "Mac 电脑"
+        case .windows: return "Windows"
+        case .other: return "其他设备"
+        }
+    }
+
+    var shortLabel: String {
+        switch self {
+        case .iphone: return "苹果手机"
+        case .android: return "安卓手机"
+        case .mac: return "Mac"
+        case .windows: return "Windows"
+        case .other: return "其他"
+        }
+    }
+
+    var symbolName: String {
+        switch self {
+        case .iphone: return "iphone"
+        case .android: return "smartphone"
+        case .mac: return "laptopcomputer"
+        case .windows: return "pc"
+        case .other: return "desktopcomputer"
+        }
+    }
+
+    static func infer(from name: String) -> DeviceKind {
+        let s = name.lowercased()
+        if s.contains("iphone") || s.contains("ios") || s.contains("苹果") {
+            return .iphone
+        }
+        let androidKeys = ["android", "安卓", "小米", "xiaomi", "redmi", "huawei", "华为", "荣耀", "honor", "oppo", "vivo", "oneplus", "一加", "pixel", "samsung", "三星"]
+        if androidKeys.contains(where: { s.contains($0) }) {
+            return .android
+        }
+        if s.contains("mac") || s.contains("macbook") || s.contains("imac") || s.contains("macmini") || s.range(of: "\\bm[1-6]\\b", options: .regularExpression) != nil {
+            return .mac
+        }
+        let winKeys = ["win", "windows", "pc", "台式", "笔记本", "笔电", "desktop", "laptop", "thinkpad", "办公本"]
+        if winKeys.contains(where: { s.contains($0) }) {
+            return .windows
+        }
+        return .other
+    }
+}
+
 struct WidgetPreferences: Codable, Equatable {
     /// 小号显示的流量池：main / night / vultr
     var smallPoolServer: String
@@ -260,17 +321,25 @@ struct WidgetPreferences: Codable, Equatable {
     var appearanceMode: String
     /// 主 App 与小组件共用的自动刷新间隔（分钟）
     var refreshIntervalMinutes: Int
+    /// 流量概览是否显示「到期不再续订」节点（临时节点 / 店内 Vultr）
+    var showRetiringNodes: Bool
+    /// 手动指定的设备类型覆盖表：device_id -> DeviceKind.rawValue
+    var deviceTypeOverrides: [String: String]
 
     init(
         smallPoolServer: String = "main",
         mediumUsername: String? = nil,
         appearanceMode: String = "dark",
-        refreshIntervalMinutes: Int = WidgetRefreshInterval.m30.rawValue
+        refreshIntervalMinutes: Int = WidgetRefreshInterval.m30.rawValue,
+        showRetiringNodes: Bool = true,
+        deviceTypeOverrides: [String: String] = [:]
     ) {
         self.smallPoolServer = smallPoolServer
         self.mediumUsername = mediumUsername
         self.appearanceMode = appearanceMode
         self.refreshIntervalMinutes = WidgetRefreshInterval.sanitized(refreshIntervalMinutes).rawValue
+        self.showRetiringNodes = showRetiringNodes
+        self.deviceTypeOverrides = deviceTypeOverrides
     }
 
     init(from decoder: Decoder) throws {
@@ -280,13 +349,17 @@ struct WidgetPreferences: Codable, Equatable {
         self.appearanceMode = try c.decodeIfPresent(String.self, forKey: .appearanceMode) ?? "dark"
         let rawInterval = try c.decodeIfPresent(Int.self, forKey: .refreshIntervalMinutes) ?? WidgetRefreshInterval.m30.rawValue
         self.refreshIntervalMinutes = WidgetRefreshInterval.sanitized(rawInterval).rawValue
+        self.showRetiringNodes = try c.decodeIfPresent(Bool.self, forKey: .showRetiringNodes) ?? true
+        self.deviceTypeOverrides = try c.decodeIfPresent([String: String].self, forKey: .deviceTypeOverrides) ?? [:]
     }
 
     static let `default` = WidgetPreferences(
         smallPoolServer: "main",
         mediumUsername: nil,
         appearanceMode: "dark",
-        refreshIntervalMinutes: WidgetRefreshInterval.m30.rawValue
+        refreshIntervalMinutes: WidgetRefreshInterval.m30.rawValue,
+        showRetiringNodes: true,
+        deviceTypeOverrides: [:]
     )
 }
 

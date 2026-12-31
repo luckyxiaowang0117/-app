@@ -188,8 +188,10 @@ final class MacAdminViewModel: ObservableObject {
         await refresh()
     }
 
-    func createDevice(username: String, name: String, withHome: Bool) async throws {
-        try await MacAPIClient.shared.createDevice(username: username, name: name, withHome: withHome)
+    @discardableResult
+    func createDevice(username: String, name: String, withHome: Bool) async throws -> String? {
+        let deviceID = try await MacAPIClient.shared.createDevice(username: username, name: name, withHome: withHome)
         await refresh()
+        return deviceID
     }
 }

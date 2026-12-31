@@ -27,7 +27,9 @@ private struct MainSplitContainer: View {
     @ObservedObject var adminVM: MacAdminViewModel
 
     @State private var calibratingPool: PoolInfo?
+    @State private var detailPool: PoolInfo?
     @State private var renamingDevice: DeviceItem?
+    @State private var typePickerDeviceID: String?
     @State private var assigningDevice: DeviceItem?
     @State private var showCreateUser = false
     @State private var showCreateDevice = false
@@ -39,6 +41,7 @@ private struct MainSplitContainer: View {
     @State private var showChangePW = false
 
     @State private var chartPoolKey: String = "main"
+    @State private var selectedBarID: String?
     @State private var chartAnimateSeed: Int = 0
     @State private var devSearch: String = ""
     @State private var devStatusFilter: DeviceStatusFilter = .all
@@ -177,16 +180,42 @@ private struct MainSplitContainer: View {
             }
             .background(MacTheme.background)
         }
+        .onChange(of: statsVM.stats?.updatedAt) { _, _ in
+            if let devs = statsVM.stats?.devices {
+                appState.pruneDeviceOverrides(validIDs: Set(devs.map(\.deviceID)))
+            }
+        }
         .sheet(item: $calibratingPool) { pool in
             MacSetPoolSheet(pool: pool, month: statsVM.selectedMonth) { gb in
                 try await statsVM.setPoolUsed(server: pool.server, month: statsVM.selectedMonth, usedGB: gb)
                 appState.showToast("已校准实际用量")
             }
         }
+        .sheet(item: $detailPool) { pool in
+            MacPoolDetailSheet(
+                pool: pool,
+                todayGB: statsVM.stats?.summaries?[pool.server]?.todayGB ?? 0,
+                isHistorical: statsVM.isHistoricalMonth,
+                isAdmin: isAdmin,
+                onCalibrate: {
+                    let target = pool
+                    detailPool = nil
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+                        calibratingPool = target
+                    }
+                }
+            )
+        }
         .sheet(item: $renamingDevice) { dev in
-            MacRenameSheet(device: dev) { name in
-                try await statsVM.renameDevice(deviceID: dev.deviceID, name: name)
-                appState.showToast("设备名称已更新")
+            MacRenameSheet(
+                device: dev,
+                currentManualKind: appState.manualDeviceKind(for: dev.deviceID)
+            ) { name, chosenKind in
+                if name != dev.name {
+                    try await statsVM.renameDevice(deviceID: dev.deviceID, name: name)
+                }
+                appState.setDeviceKind(chosenKind, for: dev.deviceID)
+                appState.showToast("设备信息已更新")
             }
         }
         .sheet(item: $assigningDevice) { dev in
@@ -202,8 +231,11 @@ private struct MainSplitContainer: View {
             }
         }
         .sheet(isPresented: $showCreateDevice) {
-            MacCreateDeviceSheet(owners: adminVM.users.isEmpty ? statsVM.availableOwners : adminVM.users.map(\.username), defaultOwner: createDeviceOwner) { owner, name, home in
-                try await adminVM.createDevice(username: owner, name: name, withHome: home)
+            MacCreateDeviceSheet(owners: adminVM.users.isEmpty ? statsVM.availableOwners : adminVM.users.map(\.username), defaultOwner: createDeviceOwner) { owner, name, home, chosenKind in
+                let createdID = try await adminVM.createDevice(username: owner, name: name, withHome: home)
+                if let chosenKind, let createdID, !createdID.isEmpty {
+                    appState.setDeviceKind(chosenKind, for: createdID)
+                }
                 await statsVM.refresh()
                 appState.showToast("设备已创建")
             }
@@ -282,6 +314,7 @@ private struct MainSplitContainer: View {
                         HeroMainPoolCard(
                             pool: mainPool,
                             todayGB: stats.summaries?["main"]?.todayGB ?? 0,
+                            isHistorical: statsVM.isHistoricalMonth,
                             animateSeed: chartAnimateSeed,
                             isAdmin: isAdmin,
                             onCalibrate: { calibratingPool = mainPool }
@@ -295,7 +328,9 @@ private struct MainSplitContainer: View {
                                 RetiringPoolCard(
                                     pool: pool,
                                     todayGB: stats.summaries?[pool.server]?.todayGB ?? 0,
+                                    isHistorical: statsVM.isHistoricalMonth,
                                     isAdmin: isAdmin,
+                                    onOpenDetail: { detailPool = pool },
                                     onCalibrate: { calibratingPool = pool }
                                 )
                             }
@@ -306,51 +341,104 @@ private struct MainSplitContainer: View {
 
                 // 中部双栏分析：左 用户份额排行 / 右 设备本月分布 Top 6 柱状图
                 HStack(alignment: .top, spacing: 14) {
-                    UserUsageBreakdownCard(devices: stats.devices)
-                        .frame(maxWidth: .infinity)
+                    UserUsageBreakdownCard(
+                        devices: stats.devices,
+                        officialUsedGB: mainPool?.usedGB ?? 0,
+                        isHistorical: statsVM.isHistoricalMonth,
+                        onSelectOwner: { owner in
+                            statsVM.ownerFilter = owner
+                            statsVM.sortOption = .month
+                            devStatusFilter = .all
+                            appState.selectedPage = .devices
+                        }
+                    )
+                    .frame(maxWidth: .infinity)
 
                     DeviceDistributionChartCard(
                         devices: stats.devices,
                         selectedPoolKey: $chartPoolKey,
-                        showRetiringPools: appState.showRetiringNodes
+                        selectedBarID: $selectedBarID,
+                        showRetiringPools: appState.showRetiringNodes,
+                        isHistorical: statsVM.isHistoricalMonth
                     )
                     .frame(maxWidth: .infinity)
                 }
 
-                // 底部实时在线设备胶囊条
-                let onlineDevices = stats.devices.filter(\.isEffectivelyOnline)
-                HStack(spacing: 10) {
-                    Text("当前在线 \(stats.summary.onlineDevices) / \(stats.summary.totalDevices) 台")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(MacTheme.textSecondary)
-                        .monospacedDigit()
+                // 底部实时在线设备图标卡片区（历史月份隐藏）
+                if !statsVM.isHistoricalMonth {
+                    let onlineDevices = stats.devices.filter(\.isEffectivelyOnline)
+                        .sorted { $0.mainUsage.todayGB > $1.mainUsage.todayGB }
 
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 7) {
-                            if onlineDevices.isEmpty {
-                                Text("暂无在线设备").font(.caption).foregroundStyle(MacTheme.textMuted)
-                            } else {
-                                ForEach(onlineDevices.prefix(10)) { dev in
-                                    HStack(spacing: 5) {
-                                        Circle().fill(MacTheme.online).frame(width: 6, height: 6)
-                                        Text(dev.name).font(.caption.weight(.medium)).foregroundStyle(MacTheme.textPrimary)
-                                        Text(dev.owner).font(.caption2).foregroundStyle(MacTheme.textMuted)
-                                        Text(String(format: "%.2fG", dev.mainUsage.todayGB)).font(.caption2.weight(.semibold)).monospacedDigit().foregroundStyle(MacTheme.accent)
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack(spacing: 10) {
+                            Text("当前在线 \(stats.summary.onlineDevices) / \(stats.summary.totalDevices) 台")
+                                .font(.caption.weight(.bold))
+                                .foregroundStyle(MacTheme.textPrimary)
+                                .monospacedDigit()
+
+                            HStack(spacing: 10) {
+                                ForEach(MacDeviceKind.selectableCases) { kind in
+                                    HStack(spacing: 4) {
+                                        RoundedRectangle(cornerRadius: 2).fill(kind.tintColor).frame(width: 7, height: 7)
+                                        Text(kind.shortLabel).font(.system(size: 10)).foregroundStyle(MacTheme.textMuted)
                                     }
-                                    .padding(.horizontal, 9).padding(.vertical, 4)
-                                    .background(Capsule().fill(MacTheme.subtleBackground))
-                                    .overlay(Capsule().strokeBorder(MacTheme.border, lineWidth: 1))
+                                }
+                            }
+
+                            Spacer(minLength: 8)
+
+                            Text("更新于 \(Formatting.clockTime(stats.updatedAt)) · 官方同步 5 分钟/次")
+                                .font(.caption2).monospacedDigit().foregroundStyle(MacTheme.textMuted)
+
+                            Button("查看全部 ›") {
+                                statsVM.ownerFilter = "ALL"
+                                statsVM.sortOption = .lastSeen
+                                devStatusFilter = .online
+                                appState.selectedPage = .devices
+                            }
+                            .buttonStyle(.plain)
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(MacTheme.accent)
+                        }
+
+                        if onlineDevices.isEmpty {
+                            Text("暂无在线设备（2 分钟内活跃）")
+                                .font(.caption).foregroundStyle(MacTheme.textMuted)
+                                .padding(.vertical, 6)
+                        } else {
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                HStack(spacing: 9) {
+                                    ForEach(onlineDevices.prefix(12)) { dev in
+                                        let kind = appState.effectiveDeviceKind(for: dev)
+                                        Button {
+                                            statsVM.ownerFilter = dev.owner.isEmpty ? "ALL" : dev.owner
+                                            statsVM.sortOption = .lastSeen
+                                            devStatusFilter = .online
+                                            appState.selectedPage = .devices
+                                        } label: {
+                                            HStack(spacing: 9) {
+                                                MacDeviceKindBadge(kind: kind, isOnline: true, size: 32)
+                                                VStack(alignment: .leading, spacing: 1.5) {
+                                                    Text(dev.name).font(.caption.weight(.semibold)).foregroundStyle(MacTheme.textPrimary).lineLimit(1)
+                                                    HStack(spacing: 6) {
+                                                        Text(dev.owner).foregroundStyle(MacTheme.textMuted)
+                                                        Text(String(format: "%.2fG", dev.mainUsage.todayGB)).fontWeight(.semibold).monospacedDigit().foregroundStyle(MacTheme.accent)
+                                                    }
+                                                    .font(.system(size: 10))
+                                                }
+                                            }
+                                            .padding(.horizontal, 10).padding(.vertical, 8)
+                                            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(MacTheme.subtleBackground))
+                                            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(MacTheme.border, lineWidth: 1))
+                                        }
+                                        .buttonStyle(.plain)
+                                    }
                                 }
                             }
                         }
                     }
-
-                    Spacer(minLength: 8)
-
-                    Text("更新于 \(Formatting.clockTime(stats.updatedAt)) · 官方同步 5 分钟/次")
-                        .font(.caption2).monospacedDigit().foregroundStyle(MacTheme.textMuted)
+                    .macCard(padding: 14, radius: 15)
                 }
-                .macCard(padding: 13, radius: 14)
 
             } else if let err = statsVM.errorMessage {
                 VStack(spacing: 10) {
@@ -368,6 +456,7 @@ private struct MainSplitContainer: View {
         let allDevs = statsVM.stats?.devices ?? []
         let onlineCount = allDevs.filter(\.isEffectivelyOnline).count
         let sumMain = allDevs.reduce(0.0) { $0 + $1.mainUsage.monthGB }
+        let sumToday = allDevs.reduce(0.0) { $0 + $1.mainUsage.todayGB }
         let maxMain = max(0.01, allDevs.map(\.mainUsage.monthGB).max() ?? 0.01)
 
         let filtered = statsVM.filteredAndSortedDevices.filter { d in
@@ -379,14 +468,15 @@ private struct MainSplitContainer: View {
         }
 
         return VStack(alignment: .leading, spacing: 14) {
-            // 顶部 3 格 KPI
+            // 顶部 4 格 KPI（对齐 iOS v1.1.0 口径）
             HStack(spacing: 12) {
                 MiniKPITile(title: "设备总数", value: "\(allDevs.count)", unit: "台", icon: "laptopcomputer.and.iphone", tint: MacTheme.accent)
                 MiniKPITile(title: "当前在线", value: "\(onlineCount)", unit: "台活跃", icon: "dot.radiowaves.left.and.right", tint: MacTheme.online)
                 MiniKPITile(title: "日本主力本月汇总", value: Formatting.gbNumber(sumMain), unit: "GB", icon: "waveform.path.ecg", tint: MacTheme.accent)
+                MiniKPITile(title: "日本主力今日汇总", value: Formatting.gbNumber(sumToday), unit: "GB", icon: "bolt.fill", tint: MacTheme.online)
             }
 
-            // 搜索 + 归属 + 状态 + 排序
+            // 搜索 + 归属 + 状态分段（保留） + 排序
             HStack(spacing: 8) {
                 TextField("搜索设备名或归属…", text: $devSearch)
                     .textFieldStyle(.roundedBorder)
@@ -415,24 +505,61 @@ private struct MainSplitContainer: View {
                 .frame(width: 128)
             }
 
+            HStack {
+                Text("轻点设备卡片左侧图标或「改名」即可修改设备类型（自动识别 + 本地覆盖）")
+                    .font(.caption2).foregroundStyle(MacTheme.textMuted)
+                Spacer()
+            }
+
             // 高质感主次分层设备卡片网格
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 380), spacing: 13)], spacing: 13) {
                 ForEach(filtered) { dev in
+                    let kind = appState.effectiveDeviceKind(for: dev)
+                    let isManual = appState.manualDeviceKind(for: dev.deviceID) != nil
                     VStack(alignment: .leading, spacing: 10) {
-                        HStack(alignment: .center) {
-                            HStack(spacing: 6) {
-                                Text(dev.name).font(.subheadline.weight(.bold)).foregroundStyle(MacTheme.textPrimary)
-                                if isAdmin { MacBadge(text: dev.owner) }
-                                if !dev.withHome { MacBadge(text: "无家宽", fg: MacTheme.warning, bg: MacTheme.warningSoft) }
-                                if !dev.enabled { MacBadge(text: "已停用", fg: MacTheme.danger, bg: MacTheme.dangerSoft) }
+                        HStack(alignment: .center, spacing: 10) {
+                            Button {
+                                typePickerDeviceID = dev.deviceID
+                            } label: {
+                                MacDeviceKindBadge(kind: kind, isOnline: dev.isEffectivelyOnline, size: 38)
                             }
+                            .buttonStyle(.plain)
+                            .help("点击修改设备类型")
+                            .popover(isPresented: Binding(
+                                get: { typePickerDeviceID == dev.deviceID },
+                                set: { if !$0 && typePickerDeviceID == dev.deviceID { typePickerDeviceID = nil } }
+                            )) {
+                                MacDeviceTypePickerPopover(
+                                    device: dev,
+                                    currentManual: appState.manualDeviceKind(for: dev.deviceID)
+                                ) { chosen in
+                                    appState.setDeviceKind(chosen, for: dev.deviceID)
+                                    appState.showToast(chosen.map { "已设为\($0.label)" } ?? "已恢复自动识别")
+                                    typePickerDeviceID = nil
+                                }
+                            }
+
+                            VStack(alignment: .leading, spacing: 3) {
+                                HStack(spacing: 6) {
+                                    Text(dev.name).font(.subheadline.weight(.bold)).foregroundStyle(MacTheme.textPrimary).lineLimit(1)
+                                    Text(isManual ? "\(kind.shortLabel)·手动" : kind.shortLabel)
+                                        .font(.system(size: 9.5, weight: .semibold))
+                                        .foregroundStyle(kind.tintColor)
+                                        .padding(.horizontal, 5).padding(.vertical, 1.5)
+                                        .background(RoundedRectangle(cornerRadius: 5, style: .continuous).fill(kind.softBackground))
+                                }
+                                HStack(spacing: 5) {
+                                    if isAdmin { Text(dev.owner).foregroundStyle(MacTheme.textSecondary) }
+                                    if !dev.withHome { MacBadge(text: "无家宽", fg: MacTheme.warning, bg: MacTheme.warningSoft) }
+                                    if !dev.enabled { MacBadge(text: "已停用", fg: MacTheme.danger, bg: MacTheme.dangerSoft) }
+                                }
+                                .font(.caption2)
+                            }
+
                             Spacer()
-                            HStack(spacing: 5) {
-                                Circle().fill(dev.isEffectivelyOnline ? MacTheme.online : MacTheme.offline).frame(width: 6.5, height: 6.5)
-                                Text(dev.isEffectivelyOnline ? "在线 · \(Formatting.relativeTime(dev.lastSeen))" : Formatting.relativeTime(dev.lastSeen))
-                                    .font(.caption2.weight(dev.isEffectivelyOnline ? .semibold : .regular))
-                                    .foregroundStyle(dev.isEffectivelyOnline ? MacTheme.online : MacTheme.textMuted)
-                            }
+                            Text(dev.isEffectivelyOnline ? "在线 · \(Formatting.relativeTime(dev.lastSeen))" : Formatting.relativeTime(dev.lastSeen))
+                                .font(.caption2.weight(dev.isEffectivelyOnline ? .semibold : .regular))
+                                .foregroundStyle(dev.isEffectivelyOnline ? MacTheme.online : MacTheme.textMuted)
                         }
 
                         HStack(alignment: .firstTextBaseline) {
@@ -739,6 +866,7 @@ private struct LiveStatusPill: View {
 private struct HeroMainPoolCard: View {
     let pool: PoolInfo
     let todayGB: Double
+    let isHistorical: Bool
     let animateSeed: Int
     let isAdmin: Bool
     let onCalibrate: () -> Void
@@ -754,13 +882,8 @@ private struct HeroMainPoolCard: View {
         return MacTheme.online
     }
 
-    private var elapsedDays: Double {
-        let approx = max(1, 30 - Double(pool.daysLeft))
-        return approx
-    }
-
-    private var avgPerDay: Double {
-        pool.usedGB / elapsedDays
+    private var elapsedDays: Int {
+        max(0, 30 - pool.daysLeft)
     }
 
     private var safePerDay: Double {
@@ -776,6 +899,7 @@ private struct HeroMainPoolCard: View {
     }
 
     private var healthText: String {
+        if isHistorical { return "历史月份总结，仅供回溯查看" }
         if pool.throttled == true { return "已触及限速状态，请留意" }
         if pool.usagePercentage >= 95 { return "接近配额上限，注意控制消耗" }
         if pool.usagePercentage >= 80 { return "用量偏高，建议留意剩余额度" }
@@ -832,19 +956,38 @@ private struct HeroMainPoolCard: View {
 
             ShimmerProgressBar(percentage: animatedUsedPct, color: pool.usagePercentage >= 80 ? statusColor : MacTheme.accent, height: 7.5)
 
-            HStack(spacing: 9) {
-                metricBox("今日已用", "\(Formatting.gbNumber(todayGB)) G", "实时累计", tint: MacTheme.accent)
-                metricBox("剩余可用", "\(Formatting.gbNumber(pool.remainingGB)) G", "本月剩余额度")
-                metricBox("日均消耗", String(format: "%.2f G/天", avgPerDay), String(format: "安全线 %.1fG", safePerDay))
-                metricBox("剩余日均可用", String(format: "%.1f G/天", remainingPerDay), remainingPerDaySubtext)
+            if isHistorical {
+                HStack(spacing: 9) {
+                    metricBox("当月已用", "\(Formatting.gbNumber(pool.usedGB)) G", "归档总额")
+                    metricBox("当月剩余", "\(Formatting.gbNumber(pool.remainingGB)) G", "不结转至下月")
+                }
+            } else {
+                HStack(spacing: 9) {
+                    metricBox("今日已用", "\(Formatting.gbNumber(todayGB)) G", "实时累计", tint: MacTheme.accent)
+                    metricBox("剩余可用", "\(Formatting.gbNumber(pool.remainingGB)) G", "本月剩余额度")
+                    if elapsedDays <= 1 {
+                        metricBox("周期日均", "今日 \(Formatting.gbNumber(todayGB)) G", "首日采集口径（防失真）")
+                    } else {
+                        let daily = pool.collectedGB / Double(elapsedDays)
+                        metricBox("周期日均", String(format: "%.2f G/天", daily), String(format: "已过 %d 天 · 安全线 %.1fG", elapsedDays, safePerDay))
+                    }
+                    metricBox("剩余日均可用", String(format: "%.1f G/天", remainingPerDay), remainingPerDaySubtext, tint: statusColor)
+                }
             }
 
             Divider().overlay(MacTheme.border)
             HStack {
-                Text("重置日期：每月 \(pool.resetDay) 日（下次 \(Formatting.resetDateShort(pool.resetDate))）")
-                    .font(.caption).monospacedDigit().foregroundStyle(MacTheme.textMuted)
+                if isHistorical {
+                    Text("历史月份（每月 \(pool.resetDay) 日重置）")
+                        .font(.caption).monospacedDigit().foregroundStyle(MacTheme.textMuted)
+                } else {
+                    Text("重置日期：每月 \(pool.resetDay) 日（下次 \(Formatting.resetDateShort(pool.resetDate))）")
+                        .font(.caption).monospacedDigit().foregroundStyle(MacTheme.textMuted)
+                }
                 Spacer()
-                Text("倒计时 \(pool.daysLeft) 天").font(.caption.weight(.medium)).monospacedDigit().foregroundStyle(MacTheme.textSecondary)
+                if !isHistorical {
+                    Text("倒计时 \(pool.daysLeft) 天").font(.caption.weight(.medium)).monospacedDigit().foregroundStyle(MacTheme.textSecondary)
+                }
                 if isAdmin {
                     Button("校准", action: onCalibrate).buttonStyle(.bordered).controlSize(.mini)
                 }
@@ -905,7 +1048,9 @@ private struct HeroMainPoolCard: View {
 private struct RetiringPoolCard: View {
     let pool: PoolInfo
     let todayGB: Double
+    let isHistorical: Bool
     let isAdmin: Bool
+    let onOpenDetail: () -> Void
     let onCalibrate: () -> Void
 
     var body: some View {
@@ -938,18 +1083,20 @@ private struct RetiringPoolCard: View {
                     Text("余额 \(Formatting.usd(bal)) · 待扣 \(Formatting.usd(pool.pendingCharges ?? 0))")
                         .font(.caption2).monospacedDigit().foregroundStyle(MacTheme.textSecondary)
                 } else {
-                    Text("剩 \(Formatting.gb(pool.remainingGB)) · 今日 \(Formatting.gb(todayGB))")
+                    Text(isHistorical ? "剩 \(Formatting.gb(pool.remainingGB))" : "剩 \(Formatting.gb(pool.remainingGB)) · 今日 \(Formatting.gb(todayGB))")
                         .font(.caption2).monospacedDigit().foregroundStyle(MacTheme.textMuted)
                 }
                 Spacer()
-                Text("剩 \(pool.daysLeft) 天").font(.caption2).monospacedDigit().foregroundStyle(MacTheme.textMuted)
+                Text("详情 ›").font(.caption2.weight(.semibold)).foregroundStyle(MacTheme.accent)
                 if isAdmin {
                     Button("校准", action: onCalibrate).buttonStyle(.bordered).controlSize(.mini)
                 }
             }
         }
+        .contentShape(Rectangle())
+        .onTapGesture { onOpenDetail() }
         .macCard(padding: 14, radius: 15)
-        .opacity(0.92)
+        .opacity(0.94)
     }
 }
 
@@ -957,6 +1104,9 @@ private struct RetiringPoolCard: View {
 
 private struct UserUsageBreakdownCard: View {
     let devices: [DeviceItem]
+    let officialUsedGB: Double
+    let isHistorical: Bool
+    let onSelectOwner: (String) -> Void
 
     private struct Row: Identifiable {
         let id: String
@@ -983,35 +1133,58 @@ private struct UserUsageBreakdownCard: View {
     }
 
     var body: some View {
-        let total = max(0.01, rows.reduce(0) { $0 + $1.monthGB })
+        let list = rows
+        let sumDevices = list.reduce(0) { $0 + $1.monthGB }
+        let total = max(0.01, sumDevices)
+        let gap = officialUsedGB - sumDevices
+
         VStack(alignment: .leading, spacing: 12) {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("用户本月用量（日本主力）").font(.subheadline.weight(.semibold))
-                    Text("按归属用户实时聚合 · 含今日增量").font(.caption2).foregroundStyle(MacTheme.textMuted)
+                    Text("按设备上报聚合 · 点击用户直达筛选").font(.caption2).foregroundStyle(MacTheme.textMuted)
                 }
                 Spacer()
-                MacBadge(text: "\(rows.count) 位用户", fg: MacTheme.accent, bg: MacTheme.accentSoft).monospacedDigit()
+                MacBadge(text: "\(list.count) 位用户", fg: MacTheme.accent, bg: MacTheme.accentSoft).monospacedDigit()
             }
 
-            VStack(spacing: 10) {
-                ForEach(rows) { r in
+            VStack(spacing: 8) {
+                ForEach(list) { r in
                     let share = min(100, (r.monthGB / total) * 100)
-                    VStack(spacing: 4.5) {
-                        HStack {
-                            HStack(spacing: 6) {
-                                Text(r.name).font(.caption.weight(.bold))
-                                Text("\(r.totalDevices)台 · \(r.onlineDevices)在线").font(.caption2).foregroundStyle(MacTheme.textMuted)
+                    Button {
+                        onSelectOwner(r.name)
+                    } label: {
+                        VStack(spacing: 4.5) {
+                            HStack {
+                                HStack(spacing: 6) {
+                                    Text(r.name).font(.caption.weight(.bold)).foregroundStyle(MacTheme.textPrimary)
+                                    Text(isHistorical ? "\(r.totalDevices)台" : "\(r.totalDevices)台 · \(r.onlineDevices)在线")
+                                        .font(.caption2).foregroundStyle(MacTheme.textMuted)
+                                }
+                                Spacer()
+                                HStack(spacing: 6) {
+                                    Text("\(Formatting.gbNumber(r.monthGB)) G").font(.caption.weight(.bold)).monospacedDigit().foregroundStyle(MacTheme.textPrimary)
+                                    if !isHistorical {
+                                        Text("今 \(Formatting.gbNumber(r.todayGB))G").font(.caption2).monospacedDigit().foregroundStyle(MacTheme.textMuted)
+                                    }
+                                    Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold)).foregroundStyle(MacTheme.textMuted)
+                                }
                             }
-                            Spacer()
-                            HStack(spacing: 6) {
-                                Text("\(Formatting.gbNumber(r.monthGB)) G").font(.caption.weight(.bold)).monospacedDigit()
-                                Text("今 \(Formatting.gbNumber(r.todayGB))G").font(.caption2).monospacedDigit().foregroundStyle(MacTheme.textMuted)
-                            }
+                            MacProgressBar(percentage: r.monthGB > 0 ? max(3, share) : 0, height: 5)
                         }
-                        MacProgressBar(percentage: r.monthGB > 0 ? max(3, share) : 0, height: 5)
+                        .padding(.vertical, 2)
+                        .contentShape(Rectangle())
                     }
+                    .buttonStyle(.plain)
                 }
+            }
+
+            if gap > 1.0 && !isHistorical {
+                Text(String(format: "说明：设备上报合计 %.2f G，与官方总额差 %.2f G 为基线或未归因流量。", sumDevices, gap))
+                    .font(.caption2).monospacedDigit().foregroundStyle(MacTheme.textMuted)
+                    .padding(.horizontal, 9).padding(.vertical, 6)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(MacTheme.subtleBackground))
             }
         }
         .frame(maxWidth: .infinity, minHeight: 224, alignment: .topLeading)
@@ -1058,12 +1231,17 @@ private struct ShimmerProgressBar: View {
 private struct DeviceDistributionChartCard: View {
     let devices: [DeviceItem]
     @Binding var selectedPoolKey: String
+    @Binding var selectedBarID: String?
     let showRetiringPools: Bool
+    let isHistorical: Bool
 
     private struct ChartRow: Identifiable {
         let id: String
         let name: String
+        let fullName: String
+        let owner: String
         let monthGB: Double
+        let todayGB: Double
     }
 
     private var activeKey: String { showRetiringPools ? selectedPoolKey : "main" }
@@ -1084,7 +1262,14 @@ private struct DeviceDistributionChartCard: View {
             case "vultr": usage = d.vultrUsage
             default: usage = d.mainUsage
             }
-            return ChartRow(id: d.deviceID, name: d.name.replacingOccurrences(of: "Windows ", with: "Win "), monthGB: usage.monthGB)
+            return ChartRow(
+                id: d.deviceID,
+                name: d.name.replacingOccurrences(of: "Windows ", with: "Win "),
+                fullName: d.name,
+                owner: d.owner,
+                monthGB: usage.monthGB,
+                todayGB: usage.todayGB
+            )
         }
         .sorted { $0.monthGB > $1.monthGB }
         .prefix(6)
@@ -1092,11 +1277,14 @@ private struct DeviceDistributionChartCard: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        let bars = topRows
+        let active = bars.first(where: { $0.id == selectedBarID }) ?? bars.first
+
+        VStack(alignment: .leading, spacing: 10) {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("设备本月用量分布（Top 6）").font(.subheadline.weight(.semibold))
-                    Text("按单池独立排行，绝不将三池相加").font(.caption2).foregroundStyle(MacTheme.textMuted)
+                    Text("点柱子查看详情 · 绝不将三池相加").font(.caption2).foregroundStyle(MacTheme.textMuted)
                 }
                 Spacer()
                 if showRetiringPools {
@@ -1107,21 +1295,41 @@ private struct DeviceDistributionChartCard: View {
                     }
                     .pickerStyle(.segmented)
                     .frame(width: 170)
+                    .onChange(of: selectedPoolKey) { _, _ in selectedBarID = nil }
                 }
             }
 
-            if topRows.allSatisfy({ $0.monthGB == 0 }) {
+            if let active, active.monthGB > 0 {
+                HStack {
+                    Text("\(active.fullName) · \(active.owner)").font(.caption2.weight(.semibold)).foregroundStyle(MacTheme.textPrimary).lineLimit(1)
+                    Spacer()
+                    Text(isHistorical
+                         ? String(format: "本月 %.2f G", active.monthGB)
+                         : String(format: "本月 %.2f G / 今日 %.2f G", active.monthGB, active.todayGB))
+                        .font(.caption2).monospacedDigit().foregroundStyle(poolColor)
+                }
+                .padding(.horizontal, 9).padding(.vertical, 5)
+                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(MacTheme.subtleBackground))
+            }
+
+            if bars.allSatisfy({ $0.monthGB == 0 }) {
                 Text("当前节点本月暂无设备流量记录")
                     .font(.caption).foregroundStyle(MacTheme.textMuted)
                     .frame(maxWidth: .infinity, minHeight: 150)
             } else {
-                Chart(topRows) { row in
+                Chart(bars) { row in
                     BarMark(x: .value("设备", row.name), y: .value("本月 GB", row.monthGB))
-                        .foregroundStyle(LinearGradient(colors: [poolColor.opacity(0.6), poolColor], startPoint: .bottom, endPoint: .top))
+                        .foregroundStyle(
+                            row.id == active?.id
+                                ? LinearGradient(colors: [poolColor.opacity(0.75), poolColor], startPoint: .bottom, endPoint: .top)
+                                : LinearGradient(colors: [poolColor.opacity(0.32), poolColor.opacity(0.55)], startPoint: .bottom, endPoint: .top)
+                        )
                         .cornerRadius(6)
                         .annotation(position: .top) {
                             if row.monthGB > 0 {
-                                Text(String(format: "%.2fG", row.monthGB)).font(.system(size: 9.5, weight: .semibold)).monospacedDigit().foregroundStyle(MacTheme.textSecondary)
+                                Text(String(format: "%.2fG", row.monthGB))
+                                    .font(.system(size: 9.5, weight: .semibold)).monospacedDigit()
+                                    .foregroundStyle(row.id == active?.id ? poolColor : MacTheme.textSecondary)
                             }
                         }
                 }
@@ -1136,12 +1344,159 @@ private struct DeviceDistributionChartCard: View {
                     }
                 }
                 .chartXAxis { AxisMarks { _ in AxisValueLabel().font(.caption2).foregroundStyle(MacTheme.textSecondary) } }
-                .frame(height: 156)
+                .chartOverlay { proxy in
+                    GeometryReader { _ in
+                        Rectangle().fill(.clear).contentShape(Rectangle())
+                            .onTapGesture { loc in
+                                if let name: String = proxy.value(atX: loc.x),
+                                   let hit = bars.first(where: { $0.name == name }) {
+                                    selectedBarID = hit.id
+                                }
+                            }
+                    }
+                }
+                .frame(height: 150)
                 .animation(.spring(response: 0.45, dampingFraction: 0.85), value: activeKey)
             }
         }
         .frame(maxWidth: .infinity, minHeight: 224, alignment: .topLeading)
         .macCard(padding: 16, radius: 16)
+    }
+}
+
+// MARK: - 设备类型图标徽章 & 选择器
+
+extension MacDeviceKind {
+    var tintColor: Color {
+        switch self {
+        case .iphone: return Color(hex: 0x38BDF8)
+        case .android: return Color(hex: 0x22C55E)
+        case .mac: return Color(hex: 0xA78BFA)
+        case .windows: return Color(hex: 0x60A5FA)
+        case .other: return Color(hex: 0x94A3B8)
+        }
+    }
+
+    var softBackground: Color { tintColor.opacity(0.16) }
+}
+
+private struct MacDeviceKindBadge: View {
+    let kind: MacDeviceKind
+    let isOnline: Bool
+    var size: CGFloat = 36
+
+    var body: some View {
+        ZStack(alignment: .bottomTrailing) {
+            RoundedRectangle(cornerRadius: size * 0.28, style: .continuous)
+                .fill(kind.softBackground)
+                .frame(width: size, height: size)
+                .overlay(
+                    Image(systemName: kind.symbolName)
+                        .font(.system(size: size * 0.44, weight: .semibold))
+                        .foregroundStyle(kind.tintColor)
+                )
+
+            Circle()
+                .fill(isOnline ? MacTheme.online : MacTheme.offline)
+                .frame(width: 9, height: 9)
+                .overlay(Circle().stroke(MacTheme.cardBackground, lineWidth: 1.8))
+                .offset(x: 2, y: 2)
+        }
+    }
+}
+
+private struct MacDeviceTypePickerPopover: View {
+    let device: DeviceItem
+    let currentManual: MacDeviceKind?
+    let onSelect: (MacDeviceKind?) -> Void
+
+    private var autoKind: MacDeviceKind { MacDeviceKind.infer(from: device.name) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("设置设备类型 · \(device.name)").font(.caption.weight(.bold))
+            Text("绑定 device_id（改名不丢类型），仅保存本机")
+                .font(.caption2).foregroundStyle(MacTheme.textMuted)
+
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
+                ForEach(MacDeviceKind.selectableCases) { kind in
+                    let active = (currentManual == kind) || (currentManual == nil && autoKind == kind)
+                    Button {
+                        onSelect(kind)
+                    } label: {
+                        HStack(spacing: 7) {
+                            MacDeviceKindBadge(kind: kind, isOnline: true, size: 26)
+                            Text(kind.label).font(.caption.weight(.semibold))
+                            Spacer()
+                        }
+                        .padding(7)
+                        .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(active ? MacTheme.accentSoft : MacTheme.subtleBackground))
+                        .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(active ? MacTheme.accent : MacTheme.border, lineWidth: 1))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+
+            Button("恢复自动识别（当前：\(autoKind.label)）") {
+                onSelect(nil)
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+            .frame(maxWidth: .infinity)
+        }
+        .padding(14)
+        .frame(width: 290)
+    }
+}
+
+private struct MacPoolDetailSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    let pool: PoolInfo
+    let todayGB: Double
+    let isHistorical: Bool
+    let isAdmin: Bool
+    let onCalibrate: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text(pool.label).font(.headline.weight(.bold))
+                Spacer()
+                MacBadge(text: pool.server == "main" ? "长期主力" : "到期不再续订", fg: MacTheme.textSecondary, bg: MacTheme.subtleBackground)
+            }
+
+            Divider().overlay(MacTheme.border)
+
+            detailRow("当前已用", "\(Formatting.gbNumber(pool.usedGB)) G / \(Formatting.poolTotalGB(pool.totalGB))")
+            if !isHistorical { detailRow("今日增量", Formatting.gb(todayGB)) }
+            detailRow("数据来源", pool.isOfficial ? "官方用量 · 5 分钟同步" : "设备采集量")
+            detailRow("重置日期", "每月 \(pool.resetDay) 日（剩 \(pool.daysLeft) 天）")
+            if let bal = pool.balance { detailRow("账户余额", Formatting.usd(bal)) }
+            if let pending = pool.pendingCharges { detailRow("待扣费用", Formatting.usd(pending)) }
+            if pool.baselineGB > 0.01 {
+                detailRow("历史基线", Formatting.gb(pool.baselineGB))
+                detailRow("采集累计", Formatting.gb(pool.collectedGB))
+            }
+
+            HStack {
+                if isAdmin {
+                    Button("校准实际用量") { onCalibrate() }.buttonStyle(.bordered)
+                }
+                Spacer()
+                Button("完成") { dismiss() }.buttonStyle(.borderedProminent)
+            }
+            .padding(.top, 6)
+        }
+        .padding(20)
+        .frame(width: 360)
+    }
+
+    private func detailRow(_ k: String, _ v: String) -> some View {
+        HStack {
+            Text(k).font(.caption).foregroundStyle(MacTheme.textSecondary)
+            Spacer()
+            Text(v).font(.caption.weight(.semibold)).monospacedDigit()
+        }
     }
 }
 
@@ -1173,26 +1528,65 @@ private struct MacSetPoolSheet: View {
 
 private struct MacRenameSheet: View {
     @Environment(\.dismiss) private var dismiss
-    let device: DeviceItem; let onSave: (String) async throws -> Void
-    @State private var name: String; @State private var err: String?
-    init(device: DeviceItem, onSave: @escaping (String) async throws -> Void) {
-        self.device = device; self.onSave = onSave
+    let device: DeviceItem
+    let currentManualKind: MacDeviceKind?
+    let onSave: (String, MacDeviceKind?) async throws -> Void
+
+    @State private var name: String
+    @State private var selectedKind: MacDeviceKind?
+    @State private var err: String?
+
+    init(device: DeviceItem, currentManualKind: MacDeviceKind?, onSave: @escaping (String, MacDeviceKind?) async throws -> Void) {
+        self.device = device
+        self.currentManualKind = currentManualKind
+        self.onSave = onSave
         _name = State(initialValue: device.name)
+        _selectedKind = State(initialValue: currentManualKind)
     }
+
+    private var autoKind: MacDeviceKind { MacDeviceKind.infer(from: name) }
+
     var body: some View {
         VStack(spacing: 14) {
-            Text("修改设备名称").font(.headline)
+            Text("修改设备信息").font(.headline)
             TextField("新名称（≤40 字）", text: $name).textFieldStyle(.roundedBorder)
+
+            VStack(alignment: .leading, spacing: 6) {
+                Text("设备类型（可选，绑定 device_id）：").font(.caption2).foregroundStyle(MacTheme.textMuted)
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6)], spacing: 6) {
+                    ForEach(MacDeviceKind.selectableCases) { kind in
+                        let active = (selectedKind == kind) || (selectedKind == nil && autoKind == kind)
+                        Button {
+                            selectedKind = kind
+                        } label: {
+                            HStack(spacing: 6) {
+                                MacDeviceKindBadge(kind: kind, isOnline: true, size: 24)
+                                Text(kind.label).font(.caption.weight(.semibold))
+                                Spacer()
+                            }
+                            .padding(6)
+                            .background(RoundedRectangle(cornerRadius: 8).fill(active ? MacTheme.accentSoft : MacTheme.subtleBackground))
+                            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(active ? MacTheme.accent : MacTheme.border, lineWidth: 1))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                if selectedKind != nil {
+                    Button("恢复自动识别（当前：\(autoKind.label)）") { selectedKind = nil }
+                        .buttonStyle(.plain).font(.caption2).foregroundStyle(MacTheme.accent)
+                }
+            }
+
             if let err { Text(err).font(.caption).foregroundStyle(MacTheme.danger) }
             HStack {
                 Button("取消") { dismiss() }
                 Button("保存") {
                     let t = name.trimmingCharacters(in: .whitespacesAndNewlines)
                     guard !t.isEmpty, t.count <= 40 else { err = "名称不能为空且 ≤40 字"; return }
-                    Task { do { try await onSave(t); dismiss() } catch { err = error.localizedDescription } }
+                    Task { do { try await onSave(t, selectedKind); dismiss() } catch { err = error.localizedDescription } }
                 }.buttonStyle(.borderedProminent)
             }
-        }.padding(22).frame(width: 320)
+        }.padding(22).frame(width: 350)
     }
 }
 
@@ -1241,27 +1635,60 @@ private struct MacCreateUserSheet: View {
 
 private struct MacCreateDeviceSheet: View {
     @Environment(\.dismiss) private var dismiss
-    let owners: [String]; let onSave: (String, String, Bool) async throws -> Void
-    @State private var owner: String; @State private var name = ""; @State private var withHome = true; @State private var err: String?
-    init(owners: [String], defaultOwner: String, onSave: @escaping (String, String, Bool) async throws -> Void) {
+    let owners: [String]
+    let onSave: (String, String, Bool, MacDeviceKind?) async throws -> Void
+
+    @State private var owner: String
+    @State private var name = ""
+    @State private var withHome = true
+    @State private var manualKind: MacDeviceKind?
+    @State private var err: String?
+
+    init(owners: [String], defaultOwner: String, onSave: @escaping (String, String, Bool, MacDeviceKind?) async throws -> Void) {
         self.owners = owners; self.onSave = onSave
         _owner = State(initialValue: owners.contains(defaultOwner) ? defaultOwner : (owners.first ?? defaultOwner))
     }
+
+    private var autoKind: MacDeviceKind { MacDeviceKind.infer(from: name) }
+
     var body: some View {
         VStack(spacing: 14) {
             Text("新建设备").font(.headline)
             Picker("归属用户", selection: $owner) { ForEach(owners, id: \.self) { Text($0).tag($0) } }
-            TextField("设备名称", text: $name).textFieldStyle(.roundedBorder)
+            TextField("设备名称（例如：iPhone 18 Pro）", text: $name).textFieldStyle(.roundedBorder)
             Toggle("含家宽备胎节点", isOn: $withHome)
+
+            VStack(alignment: .leading, spacing: 6) {
+                Text("设备类型（默认随名称自动识别）：").font(.caption2).foregroundStyle(MacTheme.textMuted)
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6)], spacing: 6) {
+                    ForEach(MacDeviceKind.selectableCases) { kind in
+                        let active = (manualKind == kind) || (manualKind == nil && autoKind == kind)
+                        Button {
+                            manualKind = kind
+                        } label: {
+                            HStack(spacing: 6) {
+                                MacDeviceKindBadge(kind: kind, isOnline: true, size: 24)
+                                Text(kind.label).font(.caption.weight(.semibold))
+                                Spacer()
+                            }
+                            .padding(6)
+                            .background(RoundedRectangle(cornerRadius: 8).fill(active ? MacTheme.accentSoft : MacTheme.subtleBackground))
+                            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(active ? MacTheme.accent : MacTheme.border, lineWidth: 1))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+
             if let err { Text(err).font(.caption).foregroundStyle(MacTheme.danger) }
             HStack {
                 Button("取消") { dismiss() }
                 Button("创建") {
                     let n = name.trimmingCharacters(in: .whitespacesAndNewlines)
                     guard !owner.isEmpty, !n.isEmpty, n.count <= 40 else { err = "请填写有效归属与设备名"; return }
-                    Task { do { try await onSave(owner, n, withHome); dismiss() } catch { err = error.localizedDescription } }
+                    Task { do { try await onSave(owner, n, withHome, manualKind); dismiss() } catch { err = error.localizedDescription } }
                 }.buttonStyle(.borderedProminent)
             }
-        }.padding(22).frame(width: 340)
+        }.padding(22).frame(width: 360)
     }
 }

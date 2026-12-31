@@ -35,6 +35,7 @@ final class MacAppState: ObservableObject {
     @Published var menuBarStyle: MenuBarDisplayStyle
     @Published var launchAtLogin: Bool = false
     @Published var showRetiringNodes: Bool = true
+    @Published var deviceTypeOverrides: [String: String] = [:]
 
     let statsVM = MacStatsViewModel()
     let adminVM = MacAdminViewModel()
@@ -53,6 +54,10 @@ final class MacAppState: ObservableObject {
             self.showRetiringNodes = UserDefaults.standard.bool(forKey: MacAppConfig.showRetiringNodesKey)
         } else {
             self.showRetiringNodes = true
+        }
+
+        if let dict = UserDefaults.standard.dictionary(forKey: MacAppConfig.deviceTypeOverridesKey) as? [String: String] {
+            self.deviceTypeOverrides = dict
         }
 
         self.launchAtLogin = SMAppService.mainApp.status == .enabled
@@ -101,6 +106,37 @@ final class MacAppState: ObservableObject {
     func setShowRetiringNodes(_ show: Bool) {
         showRetiringNodes = show
         UserDefaults.standard.set(show, forKey: MacAppConfig.showRetiringNodesKey)
+    }
+
+    func effectiveDeviceKind(for device: DeviceItem) -> MacDeviceKind {
+        if let raw = deviceTypeOverrides[device.deviceID],
+           let kind = MacDeviceKind(rawValue: raw) {
+            return kind
+        }
+        return MacDeviceKind.infer(from: device.name)
+    }
+
+    func manualDeviceKind(for deviceID: String) -> MacDeviceKind? {
+        guard let raw = deviceTypeOverrides[deviceID] else { return nil }
+        return MacDeviceKind(rawValue: raw)
+    }
+
+    func setDeviceKind(_ kind: MacDeviceKind?, for deviceID: String) {
+        if let kind {
+            deviceTypeOverrides[deviceID] = kind.rawValue
+        } else {
+            deviceTypeOverrides.removeValue(forKey: deviceID)
+        }
+        UserDefaults.standard.set(deviceTypeOverrides, forKey: MacAppConfig.deviceTypeOverridesKey)
+    }
+
+    func pruneDeviceOverrides(validIDs: Set<String>) {
+        guard !validIDs.isEmpty else { return }
+        let filtered = deviceTypeOverrides.filter { validIDs.contains($0.key) }
+        if filtered.count != deviceTypeOverrides.count {
+            deviceTypeOverrides = filtered
+            UserDefaults.standard.set(filtered, forKey: MacAppConfig.deviceTypeOverridesKey)
+        }
     }
 
     func refreshLaunchAtLoginStatus() {

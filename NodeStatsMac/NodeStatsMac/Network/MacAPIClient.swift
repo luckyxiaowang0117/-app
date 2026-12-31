@@ -241,9 +241,11 @@ final class MacAPIClient {
         let _: OKResponse = try await request("/api/admin/users/delete", method: "POST", body: P(username: username), mayRestart: true)
     }
 
-    func createDevice(username: String, name: String, withHome: Bool) async throws {
+    @discardableResult
+    func createDevice(username: String, name: String, withHome: Bool) async throws -> String? {
         struct P: Encodable { let username: String; let name: String; let with_home: Bool }
-        let _: CreateDeviceResponse = try await request("/api/admin/device/create", method: "POST", body: P(username: username, name: name, with_home: withHome), mayRestart: true)
+        let res: CreateDeviceResponse = try await request("/api/admin/device/create", method: "POST", body: P(username: username, name: name, with_home: withHome), mayRestart: true)
+        return res.deviceID
     }
 
     func assignDevice(deviceID: String, username: String) async throws {
